@@ -1,0 +1,62 @@
+name: Bug report
+description: Report something that is not working as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **redact window titles, logs and screenshots** that contain personal or work data.
+        Security issues must be reported privately — see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Windowry version and build
+      description: "Settings → About → Copy Version Info (or `windowry --version`)"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac model / chip
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Window management mode
+      options: [Snap Assist, Auto Flow, Off, Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. …\n2. …\n3. …"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Extra context (optional)
+      description: Permissions granted (Accessibility / Screen Recording), displays, screenshots with private data redacted, relevant redacted logs.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and this is not a duplicate.
+          required: true
+        - label: I removed personal information from logs and screenshots.
+          required: true

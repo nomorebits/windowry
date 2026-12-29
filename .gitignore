@@ -1,0 +1,51 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+
+# Xcode / SwiftPM
+DerivedData/
+build/
+.build/
+.swiftpm/
+.build-*/
+.swiftpm/xcode/
+*.xcuserstate
+*.xcuserdatad/
+xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+Timeline.xctimeline
+playground.xcworkspace
+
+# Swift Package Manager
+.build/
+Package.resolved.orig
+
+# Fastlane / release scratch
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output
+
+# Local secrets & scratch
+.env
+.env.*
+*.local
+scratch/
+
+# Private signing material. Only the public certificate belongs in Git.
+*.p12
+*.pfx
+*.key
+*.keychain
+*.keychain-db

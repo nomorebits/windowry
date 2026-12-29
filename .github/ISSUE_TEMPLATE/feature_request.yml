@@ -1,0 +1,43 @@
+name: Feature request
+description: Suggest an improvement or new capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Windowry’s core feature set is frozen for 1.0. We favor **polish, reliability and simplicity** over adding every possible feature. Strong requests start with a real problem, not a specific implementation.
+        Accounts, telemetry, paid tiers and hidden background networking are out of scope. Any online feature must be opt-in and user-initiated; please discuss the idea before proposing an implementation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe your workflow and where Windowry gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement
+      description: How could Windowry help? Is there a simpler option (setting, shortcut, CLI, layout)?
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Snap Assist, Auto Flow, Window Switcher, Dock Preview, Layout Recipes, Shortcuts / Settings, CLI, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and discussions.
+          required: true
+        - label: This request fits Windowry’s local-first, privacy-first, no-bloat philosophy.
+          required: true
