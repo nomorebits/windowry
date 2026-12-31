@@ -125,26 +125,10 @@ func makeUnixSocket() -> Int32 {
 func send(_ request: ControlRequest) -> ControlResponse {
     let fd = makeUnixSocket()
     defer { close(fd) }
-    guard var payload = try? JSONEncoder().encode(request) else { fail("could not encode request") }
-    payload.append(0x0A)
-    payload.withUnsafeBytes { raw in
-        guard let base = raw.baseAddress else { return }
-        var written = 0
-        while written < raw.count {
-            let count = write(fd, base.advanced(by: written), raw.count - written)
-            if count <= 0 { break }
-            written += count
-        }
-    }
-    var data = Data()
-    var buffer = [UInt8](repeating: 0, count: 4096)
-    while !data.contains(0x0A), data.count < 4_194_304 {
-        let count = read(fd, &buffer, buffer.count)
-        if count <= 0 { break }
-        data.append(buffer, count: count)
-    }
-    guard let newline = data.firstIndex(of: 0x0A),
-          let response = try? JSONDecoder().decode(ControlResponse.self, from: data.subdata(in: data.startIndex ..< newline))
+    guard let payload = try? JSONEncoder().encode(request) else { fail("could not encode request") }
+    guard ControlSocket.writeMessage(payload, to: fd) else { fail("could not send request to Windowry") }
+    guard let data = ControlSocket.readMessage(from: fd, limit: 4_194_304),
+          let response = try? JSONDecoder().decode(ControlResponse.self, from: data)
     else {
         fail("invalid response from Windowry")
     }

@@ -2,6 +2,12 @@
 
 Windowry follows [Semantic Versioning](https://semver.org/). This changelog uses the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
+## Unreleased
+
+- Preview Layout Recipes before applying and undo the most recent layout moves.
+- Retry reconnect placement without clearing saved positions until verified.
+- Test an application rule against an open window without moving it.
+
 ## 1.0.0 — Initial public release
 
 Windowry requires macOS 26 Tahoe or later and runs natively on Apple silicon and Intel.

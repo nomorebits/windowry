@@ -30,7 +30,7 @@ final class GlobalHotKeyCenter {
         installHandler()
     }
 
-    deinit {
+    isolated deinit {
         for registration in registrations.values {
             UnregisterEventHotKey(registration.ref)
         }

@@ -15,6 +15,7 @@ import WindowryKit
     let moves = recovery.changes(connected: ["internal", "external"], live: [id])
     #expect(moves.count == 1)
     #expect(moves[id]?.normalized == normalized)
+    recovery.acknowledge(id)
     #expect(recovery.changes(connected: ["external"], live: [id]).isEmpty)
 }
 
@@ -132,5 +133,7 @@ import WindowryKit
     #expect(returning.normalized.rect(in: original) == originalWindow)
     let rearranged = Rect(x: 1440, y: -100, width: 1920, height: 1000)
     #expect(returning.normalized.rect(in: rearranged) == Rect(x: 1920, y: 150, width: 960, height: 500))
+    #expect(recovery.changes(connected: ["internal", "external"], live: [id])[id] != nil)
+    recovery.acknowledge(id)
     #expect(recovery.changes(connected: ["internal", "external"], live: [id]).isEmpty)
 }

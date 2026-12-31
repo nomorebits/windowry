@@ -13,23 +13,23 @@ import WindowryKit
 
 /// Local control server for the `windowry` CLI. Binds an AF_UNIX socket in
 /// ~/Library/Application Support/Windowry/control.sock for local IPC.
+@MainActor
 final class ControlServer {
     private weak var coordinator: WindowryCoordinator?
-    private var serverFD: Int32 = -1
-    private var running = false
+    private var listener: DispatchSourceRead?
     private let queue = DispatchQueue(label: "io.github.nomorebits.windowry.control", qos: .userInitiated)
-    private let requestLog = Logger(subsystem: "io.github.nomorebits.windowry", category: "control")
+    private nonisolated static let requestLog = Logger(subsystem: "io.github.nomorebits.windowry", category: "control")
 
     init(coordinator: WindowryCoordinator) {
         self.coordinator = coordinator
     }
 
-    deinit {
+    isolated deinit {
         stop()
     }
 
     func start() {
-        guard !running else { return }
+        guard listener == nil else { return }
         let path = ControlSocket.path
         try? FileManager.default.createDirectory(atPath: ControlSocket.directory, withIntermediateDirectories: true,
                                                  attributes: [.posixPermissions: 0o700])
@@ -59,83 +59,61 @@ final class ControlServer {
             return
         }
         chmod(path, 0o600)
-        serverFD = fd
-        running = true
-        requestLog.notice("Control socket listening at \(path, privacy: .public)")
-        queue.async { [weak self] in self?.acceptLoop(fd) }
+        guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {
+            close(fd)
+            unlink(path)
+            return
+        }
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
+        source.setCancelHandler { @Sendable in close(fd) }
+        source.setEventHandler { @Sendable [weak self] in
+            let client = accept(fd, nil, nil)
+            guard client >= 0 else { return }
+            guard let self, fcntl(client, F_SETFL, 0) == 0 else {
+                close(client)
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async { self.handle(client: client) }
+        }
+        listener = source
+        source.activate()
     }
 
     func stop() {
-        running = false
-        if serverFD >= 0 {
-            close(serverFD)
-            serverFD = -1
-            unlink(ControlSocket.path)
-        }
+        guard let listener else { return }
+        listener.cancel()
+        self.listener = nil
+        unlink(ControlSocket.path)
     }
 
-    private func acceptLoop(_ fd: Int32) {
-        requestLog.notice("Accept loop started")
-        while running {
-            var clientAddress = sockaddr_un()
-            var length = socklen_t(MemoryLayout<sockaddr_un>.size)
-            let client = withUnsafeMutablePointer(to: &clientAddress) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { raw in
-                    accept(fd, raw, &length)
-                }
-            }
-            if client < 0 {
-                if errno == EINTR { continue }
-                break
-            }
-            requestLog.notice("Accepted control client \(client)")
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                self?.handle(client: client)
-            }
-        }
-    }
-
-    private func handle(client: Int32) {
-        requestLog.notice("Handling control client \(client)")
-        defer { close(client) }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while !data.contains(0x0A), data.count < 1_048_576 {
-            let count = read(client, &buffer, buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
-        }
-        guard let newline = data.firstIndex(of: 0x0A) else { return }
-        let payload = data.subdata(in: data.startIndex ..< newline)
-        guard let request = try? JSONDecoder().decode(ControlRequest.self, from: payload) else {
-            writeResponse(ControlResponse(ok: false, error: "Invalid request"), to: client)
+    private nonisolated func handle(client: Int32) {
+        var timeout = timeval(tv_sec: 10, tv_usec: 0)
+        let size = socklen_t(MemoryLayout.size(ofValue: timeout))
+        guard setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, size) == 0,
+              setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, size) == 0,
+              let payload = ControlSocket.readMessage(from: client, limit: 1_048_576)
+        else {
+            close(client)
             return
         }
-        requestLog.notice("Received control request \(request.command, privacy: .public)")
-        // Commands run on the main actor. The socket queue waits on a semaphore so async work
-        // (e.g. layout apply launching apps) never blocks the UI or AX event delivery.
-        final class ResponseBox: @unchecked Sendable {
-            var value: ControlResponse?
+        guard let request = try? JSONDecoder().decode(ControlRequest.self, from: payload) else {
+            Self.finish(ControlResponse(ok: false, error: "Invalid request"), client: client)
+            return
         }
-        let box = ResponseBox()
-        let semaphore = DispatchSemaphore(value: 0)
-        Task { @MainActor [weak self] in
-            self?.requestLog.notice("Dispatch control request on main actor: \(request.command, privacy: .public)")
-            box.value = await self?.respond(to: request) ?? ControlResponse(ok: false, error: "Windowry is not ready")
-            semaphore.signal()
+        // Only the command needs the main actor. Encode and send the reply off the UI thread.
+        Task { @MainActor in
+            let response = await self.respond(to: request)
+            DispatchQueue.global(qos: .userInitiated).async {
+                Self.finish(response, client: client)
+            }
         }
-        semaphore.wait()
-        requestLog.notice("Completed control request: \(request.command, privacy: .public)")
-        writeResponse(box.value ?? ControlResponse(ok: false, error: "Windowry is not ready"), to: client)
     }
 
-    private func writeResponse(_ response: ControlResponse, to client: Int32) {
-        var output = (try? JSONEncoder().encode(response)) ?? Data()
-        output.append(0x0A)
-        output.withUnsafeBytes { raw in
-            if let base = raw.baseAddress {
-                _ = write(client, base, raw.count)
-            }
+    private nonisolated static func finish(_ response: ControlResponse, client: Int32) {
+        defer { close(client) }
+        guard let payload = try? JSONEncoder().encode(response), ControlSocket.writeMessage(payload, to: client) else {
+            requestLog.debug("Could not deliver local control response")
+            return
         }
     }
 
@@ -544,7 +522,7 @@ final class ControlServer {
 
     // MARK: - Layout recipes
 
-    private static let recipeDateFormatter: ISO8601DateFormatter = {
+    @MainActor private static let recipeDateFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime]
         return formatter

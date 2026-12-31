@@ -36,7 +36,7 @@ final class DragSnapController {
         self.coordinator = coordinator
     }
 
-    deinit {
+    isolated deinit {
         for monitor in monitors {
             NSEvent.removeMonitor(monitor)
         }
@@ -116,8 +116,11 @@ final class DragSnapController {
             }
             if target != hoverFrame {
                 hoverFrame = target
-                if let target { preview.show(axFrame: target) }
-                else { preview.hide() }
+                if let target {
+                    preview.show(axFrame: target)
+                } else {
+                    preview.hide()
+                }
             }
 
         case .leftMouseUp:

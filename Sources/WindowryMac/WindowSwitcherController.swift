@@ -8,6 +8,7 @@
 
 import AppKit
 import OSLog
+import QuartzCore
 import SwiftUI
 import WindowryKit
 
@@ -30,6 +31,7 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     private var panel: SwitcherPanel?
+    private var windowIcons: [UUID: NSImage] = [:]
     private var thumbnailsTask: Task<Void, Never>?
     private var active = false
     private var previousFocusedID: UUID?
@@ -46,7 +48,7 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
         eventTap.onAction = { [weak self] action in self?.perform(action) }
     }
 
-    deinit {
+    isolated deinit {
         eventTap.stop()
     }
 
@@ -55,6 +57,13 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
         updateStyle()
         let ok = eventTap.start()
         if !ok { log.error("Could not create the switcher event tap (Accessibility required)") }
+        if ok, panel == nil, preferences.switcherStyle == .horizontal {
+            // Prepare the glass surface without ordering a window or capturing any pixels.
+            let panel = makePanel()
+            panel.setContentSize(model.preferredSize)
+            attachContent(to: panel)
+            panel.display()
+        }
         return ok
     }
 
@@ -70,6 +79,8 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
 
     func stop() {
         endSession()
+        panel?.contentView = nil
+        panel = nil
         eventTap.stop()
     }
 
@@ -91,25 +102,29 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
         }
 
         var scoped = records
-        var scopeTitle = "All Windows"
         if !allApps {
             var pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
             if pid == ownPID { pid = registry.focusedWindowID.flatMap { registry.window($0)?.pid } }
             scoped = records.filter { $0.pid == pid }
-            guard let first = scoped.first else {
+            guard !scoped.isEmpty else {
                 eventTap.setSession(active: false, vertical: false)
                 NSSound.beep()
                 return
             }
-            scopeTitle = first.appName
         }
 
         previousFocusedID = registry.focusedWindowID
         let style = preferences.switcherStyle
         let cached = thumbnailService.cachedThumbnails(for: scoped)
+        let visibility = style == .horizontal && coordinator.permissions.screenRecordingTrusted
+            ? thumbnailService.beginVisibilityCheck(for: scoped, cached: cached) : nil
+        // Registry IDs identify window lifetimes. Avoid querying running apps again for known windows.
+        let live = Set(records.map(\.id))
+        windowIcons = windowIcons.filter { live.contains($0.key) }
         var icons: [pid_t: NSImage] = [:]
         let items = scoped.map { record -> WindowSwitcherModel.Item in
-            let appIcon = icons[record.pid] ?? icon(for: record)
+            let appIcon = windowIcons[record.id] ?? icons[record.pid] ?? icon(for: record)
+            windowIcons[record.id] = appIcon
             icons[record.pid] = appIcon
             return WindowSwitcherModel.Item(id: record.id, pid: record.pid, appName: record.appName,
                                             title: record.title, isMinimized: record.isMinimized,
@@ -119,13 +134,57 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1024, height: 768)
-        model.commitHint = preferences.workspace
-            .sticky ? "Return to switch" : "Release " + (allApps ? preferences.workspace.switchKey : preferences.workspace.appKey).rawValue + " to switch"
-        model.maximumTileWidth = CGFloat(preferences.workspace.previewWidth)
+        model.previewsEnabled = coordinator.permissions.screenRecordingTrusted
+        model.manualTileWidth = preferences.workspace.adaptivePreviews ? nil : CGFloat(preferences.workspace.previewWidth)
+        configureInteractions()
+        model.configure(items: items, style: style, backward: backward, available: visible.size)
+        active = true
+        eventTap.setSession(active: true, vertical: style == .vertical)
+        showPanel(style: style, visible: visible)
+        if model.previewsEnabled {
+            startPreviews(scoped, backingScale: screen?.backingScaleFactor ?? 2, visibility: visibility)
+        }
+        log
+            .notice(
+                "Switcher opened: \(items.count) windows, \(allApps ? "all apps" : "active app", privacy: .public), style \(style.rawValue, privacy: .public)"
+            )
+    }
+
+    private func startPreviews(_ records: [WindowRegistry.WindowRecord], backingScale: CGFloat, visibility: WindowThumbnailService.VisibilityCheck?) {
+        thumbnailsTask?.cancel()
+        let pixels = model.style == .horizontal
+            ? CGSize(width: ceil(model.thumbnailWidth * backingScale), height: ceil(model.thumbnailHeight * backingScale))
+            : nil
+        var ordered = records
+        if let selected = model.selectedItem, let index = ordered.firstIndex(where: { $0.id == selected.id }) {
+            ordered.swapAt(0, index)
+        }
+        // Start capture immediately after submitting the panel.
+        thumbnailsTask = Task.immediate(priority: .userInitiated) { [weak self] in
+            guard let self else { return }
+            _ = await thumbnailService.thumbnails(for: ordered, fitting: pixels, visibility: visibility) { [weak self] images in
+                guard let self, active else { return }
+                model.updateThumbnails(images)
+                // Keep the single row in step with capture delivery, without forcing a scrolling grid to lay out.
+                if model.style == .horizontal, model.fitsSingleRow, let panel, panel.isVisible {
+                    panel.contentView?.layoutSubtreeIfNeeded()
+                    panel.displayIfNeeded()
+                    CATransaction.flush()
+                }
+            }
+        }
+    }
+
+    private func configureInteractions() {
+        interaction.clear()
+        model.onSelection = nil
+        model.onCard = nil
+        let options = preferences.workspace
+        guard options.switchPeek || options.switchMiddle != .none else { return }
         model.onSelection = { [weak self] id in
             guard let self else { return }
             interaction.clear()
-            if let id { interaction.hover(id, inside: true, coordinator: self.coordinator, enabled: preferences.workspace.switchPeek) }
+            if let id { interaction.hover(id, inside: true, coordinator: coordinator, enabled: preferences.workspace.switchPeek) }
         }
         model.onCard = { [weak self] id, inside in
             guard let self else { return }
@@ -133,54 +192,46 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
             interaction.hover(
                 id,
                 inside: inside,
-                coordinator: self.coordinator,
+                coordinator: coordinator,
                 enabled: preferences.workspace.switchPeek,
                 middle: action == .none ? nil : { [weak self] in
-                    guard let self, let record = self.coordinator?.registry.window(id) else { return }
+                    guard let self, let record = coordinator?.registry.window(id) else { return }
                     endSession()
                     switch action {
-                    case .focus: self.coordinator?.registry.focus(id)
+                    case .focus: coordinator?.registry.focus(id)
                     case .minimize: _ = AXUI.setMinimized(true, of: record.element)
-                    case .maximize: self.coordinator?.toggleMaximizeWindow(id)
+                    case .maximize: coordinator?.toggleMaximizeWindow(id)
                     case .close: _ = AXUI.pressCloseButton(of: record.element)
                     case .none: break
                     }
                 }
             )
         }
-        model.configure(items: items, style: style, backward: backward, scopeTitle: scopeTitle, available: visible.size)
-        active = true
-        eventTap.setSession(active: true, vertical: style == .vertical)
-        showPanel(style: style, visible: visible)
-        log
-            .notice(
-                "Switcher opened: \(items.count) windows, \(allApps ? "all apps" : "active app", privacy: .public), style \(style.rawValue, privacy: .public)"
-            )
+    }
 
-        thumbnailsTask?.cancel()
-        guard coordinator.permissions.screenRecordingTrusted else { return }
-        thumbnailsTask = Task { [weak self] in
-            guard let self else { return }
-            let images = await thumbnailService.thumbnails(for: scoped)
-            guard !Task.isCancelled, active else { return }
-            model.updateThumbnails(images)
-        }
+    private func attachContent(to panel: SwitcherPanel) {
+        let hosting = NSHostingView(rootView: WindowSwitcherView(model: model))
+        hosting.sizingOptions = []
+        hosting.frame = NSRect(origin: .zero, size: model.preferredSize)
+        panel.contentView = hosting
     }
 
     private func showPanel(style: SwitcherStyle, visible: CGRect) {
         let size = model.preferredSize
         let panel = panel ?? makePanel()
-        let hosting = NSHostingView(rootView: WindowSwitcherView(model: model))
-        hosting.sizingOptions = []
-        hosting.frame = NSRect(origin: .zero, size: size)
-        panel.contentView = hosting
         let origin = NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        let frame = NSRect(origin: origin, size: size)
+        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        // Vertical search needs a fresh focus state each time it opens.
+        if style == .vertical || panel.contentView == nil { attachContent(to: panel) }
         if style == .vertical {
             NSApp.activate()
             panel.makeKeyAndOrderFront(nil)
         } else {
+            // Submit ordering and content together, without a separate offscreen layout pass.
             panel.orderFrontRegardless()
+            panel.displayIfNeeded()
+            CATransaction.flush()
         }
     }
 
@@ -213,13 +264,16 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
     }
 
     private func endSession() {
-        model.onSelection = nil; interaction.clear()
+        model.onSelection = nil
+        model.onCard = nil
+        interaction.clear()
         active = false
         eventTap.setSession(active: false, vertical: false)
         thumbnailsTask?.cancel()
         thumbnailsTask = nil
         panel?.orderOut(nil)
-        panel?.contentView = nil
+        if model.style == .vertical { panel?.contentView = nil }
+        model.clearSession()
     }
 
     // MARK: - Actions on the selected window
@@ -259,6 +313,7 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
 
     private func makePanel() -> SwitcherPanel {
         let panel = SwitcherPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        panel.animationBehavior = .none
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -274,9 +329,7 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
     }
 
     private func icon(for record: WindowRegistry.WindowRecord) -> NSImage {
-        if let app = NSRunningApplication(processIdentifier: record.pid), let icon = app.icon {
-            return icon
-        }
+        if let icon = NSRunningApplication(processIdentifier: record.pid)?.icon { return icon }
         return NSImage(named: NSImage.applicationIconName) ?? NSImage(size: NSSize(width: 32, height: 32))
     }
 }

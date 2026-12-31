@@ -17,8 +17,10 @@ private let windowryAXCallback: AXObserverCallback = { _, element, notification,
     guard let refcon else { return }
     let registry = Unmanaged<WindowRegistry>.fromOpaque(refcon).takeUnretainedValue()
     let name = notification as String
-    Task { @MainActor in
-        registry.handleAXNotification(name: name, element: element)
+    // AX observers are installed exclusively on the main run loop.
+    nonisolated(unsafe) let observedElement = element
+    MainActor.assumeIsolated {
+        registry.handleAXNotification(name: name, element: observedElement)
     }
 }
 
@@ -380,11 +382,8 @@ final class WindowRegistry {
             kAXWindowMovedNotification,
             kAXWindowResizedNotification
         ]
-        var retry: [String] = []
-        for name in notifications {
-            if AXObserverAddNotification(observer, appElement, name as CFString, refcon) == .cannotComplete {
-                retry.append(name)
-            }
+        let retry = notifications.filter { name in
+            AXObserverAddNotification(observer, appElement, name as CFString, refcon) == .cannotComplete
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), CFRunLoopMode.commonModes)
         observers[pid] = observer

@@ -25,6 +25,8 @@ cd windowry
 
 - Optional lint: `brew install swiftlint swiftformat`, then `swiftlint lint --config .swiftlint.yml Sources Tests` and `swiftformat --lint Sources Tests --config .swiftformat`.
 - The codebase is split into pure `WindowryKit` (unit tested), `WindowryMac` (AppKit/Accessibility), `WindowryApp` (menu-bar app/SwiftUI) and `WindowryCLI` (local Unix socket client).
+- All targets use Swift 6 language mode. Keep UI state on the main actor and socket I/O on the control queues. Event taps use dedicated run loops and synchronize shared state with locks.
+- `WindowryCoordinator.swift` owns shared state and lifecycle. Feature implementations live in `WindowryCoordinator+*.swift`. Settings navigation lives in `SettingsView.swift`, with one view per category and shared controls in `SettingsComponents.swift`.
 - GUI paths involving Accessibility, Screen Recording, Dock Preview, menus and onboarding need manual testing on a real macOS desktop; describe what you tested in the PR.
 
 ### Updating a local installation

@@ -15,13 +15,14 @@ import Foundation
 /// window each pid should minimize). The tap makes its swallow/pass decision synchronously on its
 /// own run-loop thread; everything else passes through untouched. Disabled unless the user picks
 /// Minimize current window or Single-window apps in Settings.
-final class DockInteractionTap {
+/// UI callbacks belong to the main actor. The lock protects the tap thread’s shared state.
+final class DockInteractionTap: @unchecked Sendable {
     struct Entry {
         let frame: CGRect
         let pid: pid_t
     }
 
-    var onMinimize: ((UUID) -> Void)?
+    @MainActor var onMinimize: ((UUID) -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -30,14 +31,16 @@ final class DockInteractionTap {
     private var entries: [Entry] = []
     private var plans: [pid_t: UUID] = [:]
     private var enabled = false
-    private var started = false
+    @MainActor private var started = false
+
+    @MainActor init() {}
 
     deinit {
-        stop()
+        invalidateTap()
     }
 
     @discardableResult
-    func start() -> Bool {
+    @MainActor func start() -> Bool {
         guard !started else { return true }
         let mask: CGEventMask = 1 << CGEventType.leftMouseDown.rawValue
         guard let created = CGEvent.tapCreate(tap: .cgSessionEventTap,
@@ -49,16 +52,22 @@ final class DockInteractionTap {
         else {
             return false
         }
-        tap = created
         guard let createdSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0) else {
             CFMachPortInvalidate(created)
-            tap = nil
             return false
         }
-        source = createdSource
+        lock.withLock {
+            tap = created
+            source = createdSource
+        }
+        let identity = ObjectIdentifier(created)
         let thread = Thread { [weak self] in
-            guard let self, let source, let tap else { return }
+            guard let self else { return }
             lock.lock()
+            guard let source, let tap, ObjectIdentifier(tap) == identity else {
+                lock.unlock()
+                return
+            }
             runLoop = CFRunLoopGetCurrent()
             lock.unlock()
             CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
@@ -72,9 +81,13 @@ final class DockInteractionTap {
         return true
     }
 
-    func stop() {
+    @MainActor func stop() {
         guard started else { return }
         started = false
+        invalidateTap()
+    }
+
+    private func invalidateTap() {
         lock.lock()
         let tap = tap
         let runLoop = runLoop

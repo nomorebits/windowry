@@ -20,8 +20,9 @@ enum WindowryBuild {
 }
 
 @main
+@MainActor
 struct WindowryMain {
-    @MainActor private static var appDelegate: AppDelegate?
+    private static var appDelegate: AppDelegate?
     private static var instanceLockFD: Int32 = -1
 
     /// Returns false when another Windowry process already holds the single-instance lock.

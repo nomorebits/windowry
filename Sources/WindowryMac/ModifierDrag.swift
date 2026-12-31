@@ -23,7 +23,7 @@ final class ModifierDrag {
 
     init(coordinator: WindowryCoordinator) { self.coordinator = coordinator }
 
-    deinit {
+    isolated deinit {
         pending?.cancel()
         if let tap { CFMachPortInvalidate(tap) }
     }
@@ -35,9 +35,12 @@ final class ModifierDrag {
                                           eventsOfInterest: mask, callback: { _, type, event, context in
                                               guard let context else { return Unmanaged.passUnretained(event) }
                                               let controller = Unmanaged<ModifierDrag>.fromOpaque(context).takeUnretainedValue()
-                                              return MainActor.assumeIsolated {
-                                                  controller.handle(type, event) ? nil : Unmanaged.passUnretained(event)
+                                              let flags = event.flags
+                                              let location = event.location
+                                              let handled = MainActor.assumeIsolated {
+                                                  controller.handle(type, flags: flags, location: location)
                                               }
+                                              return handled ? nil : Unmanaged.passUnretained(event)
                                           }, userInfo: Unmanaged.passUnretained(self).toOpaque()),
               let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return false }
         self.tap = tap
@@ -59,7 +62,7 @@ final class ModifierDrag {
         gesture = nil
     }
 
-    private func handle(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    private func handle(_ type: CGEventType, flags: CGEventFlags, location: CGPoint) -> Bool {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             cancel()
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
@@ -68,14 +71,14 @@ final class ModifierDrag {
         guard let coordinator else { return false }
         if type == .leftMouseDown || type == .rightMouseDown {
             if gesture != nil { cancel() }
-            guard coordinator.preferences.windowModifier.matches(event.flags),
-                  let record = hit(event.location, registry: coordinator.registry), coordinator.canManipulate(record) else { return false }
-            gesture = Gesture(id: record.id, start: event.location, initial: record.frame, resizing: type == .rightMouseDown)
+            guard coordinator.preferences.windowModifier.matches(flags),
+                  let record = hit(location, registry: coordinator.registry), coordinator.canManipulate(record) else { return false }
+            gesture = Gesture(id: record.id, start: location, initial: record.frame, resizing: type == .rightMouseDown)
             coordinator.userDragStateChanged(isDown: true)
             return true
         }
         guard let gesture, gesture.resizing == (type == .rightMouseDragged || type == .rightMouseUp) else { return false }
-        point = event.location
+        point = location
         if type == .leftMouseUp || type == .rightMouseUp {
             let end = point
             cancel()

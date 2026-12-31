@@ -7,6 +7,8 @@ import WindowryMac
 struct WorkspaceSettings: View {
     @ObservedObject var preferences: Preferences
     @ObservedObject var coordinator: WindowryCoordinator
+    @State private var ruleTestWindow: UUID?
+    @State private var ruleTestResult: String?
     @State private var draft = PlacementRule()
     @State private var editing = false
 
@@ -53,8 +55,19 @@ struct WorkspaceSettings: View {
                     Button("Remove", role: .destructive) { preferences.workspace.rules.removeAll { $0.id == rule.id } }
                 }
             }
-            if editing { editor }
-            else { Button("Add Rule…") { draft = PlacementRule(); editing = true }.disabled(preferences.workspace.rules.count >= 500) }
+            if editing {
+                editor
+            } else {
+                Button("Add Rule…") {
+                    draft = PlacementRule()
+                    editing = true
+                }
+                .disabled(preferences.workspace.rules.count >= 500)
+            }
+        }
+        .onChange(of: editing) {
+            ruleTestResult = nil
+            ruleTestWindow = nil
         }
     }
 
@@ -93,11 +106,30 @@ struct WorkspaceSettings: View {
         dimensions("Minimum size (0 uses default)", width: $draft.minimumWidth, height: $draft.minimumHeight)
         if !draft.pattern.isEmpty,
            let problem = WindowExclusionEngine.validatePattern(draft.pattern) { Text(String(describing: problem)).foregroundStyle(.red) }
+        Picker("Test window", selection: $ruleTestWindow) {
+            Text("Choose an open window").tag(nil as UUID?)
+            ForEach(coordinator.exclusionSeeds()) { seed in
+                Text(seed.appName + " · " + seed.title).tag(Optional(seed.id))
+            }
+        }
+        Button("Test on This Window") {
+            if let id = ruleTestWindow { ruleTestResult = coordinator.testWindowRule(draft, on: id) }
+        }
+        .disabled(ruleTestWindow == nil || !draft.valid)
+        .onChange(of: draft) { ruleTestResult = nil }
+        .onChange(of: ruleTestWindow) { ruleTestResult = nil }
+        if let ruleTestResult {
+            Text(ruleTestResult).font(WindowryDesign.detail).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         HStack {
             Button("Cancel") { editing = false }
             Button("Save Rule") {
-                if let i = preferences.workspace.rules.firstIndex(where: { $0.id == draft.id }) { preferences.workspace.rules[i] = draft }
-                else { preferences.workspace.rules.append(draft) }
+                if let index = preferences.workspace.rules.firstIndex(where: { $0.id == draft.id }) {
+                    preferences.workspace.rules[index] = draft
+                } else {
+                    preferences.workspace.rules.append(draft)
+                }
                 editing = false
             }.disabled(!draft.valid)
         }
@@ -126,7 +158,10 @@ struct InteractionSettings: View {
                 Picker("All windows · Tab", selection: $options.switchKey) { ForEach(SwitchKey.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Picker("Current app · `", selection: $options.appKey) { ForEach(SwitchKey.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Toggle("Keep horizontal switcher open until Return or click", isOn: $options.sticky)
-                Stepper("Horizontal preview width · \(options.previewWidth) pt", value: $options.previewWidth, in: 120 ... 280, step: 4)
+                Toggle("Size horizontal previews automatically", isOn: $options.adaptivePreviews)
+                if !options.adaptivePreviews {
+                    Stepper("Horizontal preview width · \(options.previewWidth) pt", value: $options.previewWidth, in: 120 ... 280, step: 4)
+                }
             }
             Picker("Middle click", selection: dock ? $options.dockMiddle : $options.switchMiddle) {
                 ForEach(MouseAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }

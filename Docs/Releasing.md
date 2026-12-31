@@ -48,7 +48,8 @@ Before tagging, record the macOS version, processor and result of each manual ch
 - [ ] Test rapid ⌘Tab and reverse cycling with several rows of windows. Check vertical search, Escape, current-app switching and the macOS switcher after disabling Windowry’s switcher. Test VoiceOver and Reduce Motion.
 - [ ] In Snap Assist, snap by shortcut, menu and edge drag. Check the destination on a second display, Return and click placement, Escape and outside dismissal, multiple quarters, paging and occupied slots. Test optional minimized and other-display windows, exclusions, and the icon fallback without Screen Recording. Confirm no panel appears for Fill, Auto Flow, Off or the CLI.
 - [ ] Verify Dock previews with and without Screen Recording. Change a document without changing its title and reopen the preview after several seconds.
-- [ ] Save, dry-run, restore, rename and delete a disposable layout. Verify that only opted-in restores launch missing apps.
+- [ ] Save a disposable layout, preview it without moving windows, then restore it and undo the restore. Verify that only opted-in restores launch missing apps. Rename and delete the layout.
+- [ ] Test a draft placement rule on a disposable window. Confirm that the result reflects rule priority and exclusions and leaves the window in place.
 - [ ] Cancel shortcut recording by switching apps. Check native shortcuts in Snap Assist. Verify Check for Releases opens only the browser.
 
 ## 3. Release identity and upgrade checks

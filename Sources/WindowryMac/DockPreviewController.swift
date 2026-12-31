@@ -281,7 +281,7 @@ final class DockPreviewController {
                 let title = AXUI.string(entry, kAXTitleAttribute) ?? ""
                 var url: URL?
                 if let raw = AXUI.copyAttribute(entry, kAXURLAttribute), CFGetTypeID(raw) == CFURLGetTypeID() {
-                    url = unsafeBitCast(raw, to: CFURL.self) as URL
+                    url = unsafeDowncast(raw, to: CFURL.self) as URL
                 }
                 items.append(DockItem(title: title, frame: frame, url: url))
             }

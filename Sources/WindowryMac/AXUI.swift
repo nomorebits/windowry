@@ -26,7 +26,7 @@ enum AXUI {
     static func bool(_ element: AXUIElement, _ attribute: String) -> Bool {
         guard let raw = copyAttribute(element, attribute) else { return false }
         if CFGetTypeID(raw) == CFBooleanGetTypeID() {
-            return CFBooleanGetValue(unsafeBitCast(raw, to: CFBoolean.self))
+            return CFBooleanGetValue(unsafeDowncast(raw, to: CFBoolean.self))
         }
         if let number = raw as? NSNumber {
             return number.boolValue
@@ -36,7 +36,7 @@ enum AXUI {
 
     static func point(_ element: AXUIElement, _ attribute: String) -> CGPoint? {
         guard let raw = copyAttribute(element, attribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
-        let value = unsafeBitCast(raw, to: AXValue.self)
+        let value = unsafeDowncast(raw, to: AXValue.self)
         var point = CGPoint.zero
         guard AXValueGetValue(value, .cgPoint, &point) else { return nil }
         return point
@@ -44,7 +44,7 @@ enum AXUI {
 
     static func size(_ element: AXUIElement, _ attribute: String) -> CGSize? {
         guard let raw = copyAttribute(element, attribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
-        let value = unsafeBitCast(raw, to: AXValue.self)
+        let value = unsafeDowncast(raw, to: AXValue.self)
         var size = CGSize.zero
         guard AXValueGetValue(value, .cgSize, &size) else { return nil }
         return size
@@ -58,7 +58,7 @@ enum AXUI {
 
     static func focusedWindow(of appElement: AXUIElement) -> AXUIElement? {
         guard let raw = copyAttribute(appElement, kAXFocusedWindowAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
-        return unsafeBitCast(raw, to: AXUIElement.self)
+        return unsafeDowncast(raw, to: AXUIElement.self)
     }
 
     static func windows(of appElement: AXUIElement) -> [AXUIElement] {
@@ -112,7 +112,7 @@ enum AXUI {
     @discardableResult
     static func pressCloseButton(of element: AXUIElement) -> Bool {
         guard let raw = copyAttribute(element, kAXCloseButtonAttribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return false }
-        let button = unsafeBitCast(raw, to: AXUIElement.self)
+        let button = unsafeDowncast(raw, to: AXUIElement.self)
         return AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
     }
 

@@ -6,6 +6,7 @@
 // Foundation, either version 3 of the License, or (at your option) any later version.
 // See LICENSE for the full license text.
 
+import Darwin
 import Foundation
 
 /// Single source of truth for the version reported by the app and CLI.
@@ -22,6 +23,43 @@ public enum WindowryProject {
 
 /// Where the app listens and the CLI connects. Purely local (AF_UNIX).
 public enum ControlSocket {
+    /// Each connection carries one newline-delimited JSON message in each direction.
+    public static func readMessage(from fd: Int32, limit: Int) -> Data? {
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while data.count < limit {
+            let count = read(fd, &buffer, min(buffer.count, limit - data.count))
+            if count < 0, errno == EINTR { continue }
+            guard count > 0 else { return nil }
+            let chunk = buffer.prefix(count)
+            if let newline = chunk.firstIndex(of: 0x0A) {
+                data.append(contentsOf: chunk[..<newline])
+                return data
+            }
+            data.append(contentsOf: chunk)
+        }
+        return nil
+    }
+
+    public static func writeMessage(_ payload: Data, to fd: Int32) -> Bool {
+        // A CLI process can exit while the app is still preparing its response.
+        var enabled: Int32 = 1
+        guard setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &enabled, socklen_t(MemoryLayout.size(ofValue: enabled))) == 0 else { return false }
+        var message = payload
+        message.append(0x0A)
+        return message.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return false }
+            var offset = 0
+            while offset < bytes.count {
+                let count = write(fd, base.advanced(by: offset), bytes.count - offset)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else { return false }
+                offset += count
+            }
+            return true
+        }
+    }
+
     public static var directory: String {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("Windowry", isDirectory: true)

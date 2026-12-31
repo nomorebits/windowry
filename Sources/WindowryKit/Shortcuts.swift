@@ -182,7 +182,8 @@ public enum ShortcutAction: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var detail: String {
         switch self {
-        case .topEighth1, .topEighth2, .topEighth3, .topEighth4, .bottomEighth1, .bottomEighth2, .bottomEighth3, .bottomEighth4: return "Snap to an eighth of the display"
+        case .topEighth1, .topEighth2, .topEighth3, .topEighth4, .bottomEighth1, .bottomEighth2, .bottomEighth3, .bottomEighth4:
+            return "Snap to an eighth of the display"
         case .previousDisplay: return "Move the focused window to the previous display"
         case .nextDisplay: return "Move the focused window to the next display"
         case .arrowLeft: return "Snap left half (Snap Assist) · focus left neighbour (Auto Flow)"

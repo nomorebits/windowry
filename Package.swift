@@ -26,7 +26,7 @@ let package = Package(
         .target(
             name: "WindowryMac",
             dependencies: ["WindowryKit"],
-            swiftSettings: [.swiftLanguageMode(.v5)],
+            swiftSettings: [.swiftLanguageMode(.v6)],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("ApplicationServices"),
@@ -38,13 +38,13 @@ let package = Package(
         .executableTarget(
             name: "WindowryApp",
             dependencies: ["WindowryKit", "WindowryMac"],
-            swiftSettings: [.swiftLanguageMode(.v5)],
+            swiftSettings: [.swiftLanguageMode(.v6)],
             linkerSettings: [.linkedFramework("AppKit")]
         ),
         .executableTarget(
             name: "WindowryCLI",
             dependencies: ["WindowryKit"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "WindowryKitTests",

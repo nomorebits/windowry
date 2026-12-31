@@ -12,7 +12,7 @@ import SwiftUI
 import WindowryKit
 import WindowryMac
 
-func windowryAppIcon() -> NSImage {
+@MainActor func windowryAppIcon() -> NSImage {
     NSApp.applicationIconImage ?? NSImage(named: NSImage.applicationIconName) ?? NSImage()
 }
 

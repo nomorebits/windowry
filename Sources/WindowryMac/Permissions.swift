@@ -99,7 +99,8 @@ public final class PermissionsManager: ObservableObject {
 
     /// Shows the system Accessibility prompt. The user still has to flip the switch in System Settings.
     public func requestAccessibility() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        // The SDK exposes kAXTrustedCheckOptionPrompt as a mutable C global.
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
         watchForChanges()
     }

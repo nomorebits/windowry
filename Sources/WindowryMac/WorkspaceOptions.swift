@@ -70,6 +70,13 @@ public struct WorkspaceOptions: Codable, Equatable {
     public var appKey = SwitchKey.command
     public var sticky = false
     public var previewWidth = 164
+    // Older settings have no mode flag. Preserve widths customized before adaptive sizing.
+    private var adaptivePreviewOverride: Bool?
+    public var adaptivePreviews: Bool {
+        get { adaptivePreviewOverride ?? (previewWidth == 164) }
+        set { adaptivePreviewOverride = newValue }
+    }
+
     public var showDelay = 190
     public var hideDelay = 190
     public var dockMiddle = MouseAction.none
@@ -100,9 +107,12 @@ struct DisplayRecovery {
         for (id, placement) in current where live.contains(id) && !connected.contains(placement.key) && detached[id] == nil {
             detached[id] = placement
         }
-        let returning = detached.filter { connected.contains($0.value.key) }
-        for id in returning.keys { detached[id] = nil }
-        return returning
+        return detached.filter { connected.contains($0.value.key) }
+    }
+
+    mutating func acknowledge(_ id: UUID) {
+        detached[id] = nil
+        current[id] = nil
     }
 }
 

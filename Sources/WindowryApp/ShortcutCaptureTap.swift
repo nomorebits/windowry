@@ -15,21 +15,24 @@ import WindowryKit
 /// It intercepts the next key-down before Carbon hotkeys (Windowry's own or another app's) can
 /// consume it, so a chord that is already taken can still be recorded, reported as a conflict or
 /// registration failure, and replaced/cleared. The tap returns everything else untouched.
-final class ShortcutCaptureTap {
-    var onKeyDown: ((UInt16, ShortcutModifiers) -> Void)?
+/// The main actor owns recording callbacks. The lock protects the tap and run loop.
+final class ShortcutCaptureTap: @unchecked Sendable {
+    @MainActor init() {}
+
+    @MainActor var onKeyDown: ((UInt16, ShortcutModifiers) -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var runLoop: CFRunLoop?
     private let lock = NSLock()
-    private var started = false
+    @MainActor private var started = false
 
     deinit {
-        stop()
+        invalidateTap()
     }
 
     @discardableResult
-    func start() -> Bool {
+    @MainActor func start() -> Bool {
         guard !started else { return true }
         let mask: CGEventMask = 1 << CGEventType.keyDown.rawValue
         guard let created = CGEvent.tapCreate(tap: .cgSessionEventTap,
@@ -41,24 +44,26 @@ final class ShortcutCaptureTap {
         else {
             return false
         }
-        tap = created
         guard let createdSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0) else {
             CFMachPortInvalidate(created)
-            tap = nil
             return false
         }
-        source = createdSource
+        lock.withLock {
+            tap = created
+            source = createdSource
+        }
+        let identity = ObjectIdentifier(created)
         let thread = Thread { [weak self] in
             guard let self else { return }
             lock.lock()
-            guard tap === created else {
+            guard let source, let tap, ObjectIdentifier(tap) == identity else {
                 lock.unlock()
                 return
             }
             runLoop = CFRunLoopGetCurrent()
             lock.unlock()
-            CFRunLoopAddSource(CFRunLoopGetCurrent(), createdSource, .commonModes)
-            CGEvent.tapEnable(tap: created, enable: true)
+            CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
             CFRunLoopRun()
         }
         thread.name = "Windowry.ShortcutCaptureTap"
@@ -68,9 +73,13 @@ final class ShortcutCaptureTap {
         return true
     }
 
-    func stop() {
+    @MainActor func stop() {
         guard started else { return }
         started = false
+        invalidateTap()
+    }
+
+    private func invalidateTap() {
         lock.lock()
         let tap = tap
         let runLoop = runLoop
@@ -104,9 +113,8 @@ final class ShortcutCaptureTap {
         if flags.contains(.maskAlternate) { modifiers.insert(.option) }
         if flags.contains(.maskShift) { modifiers.insert(.shift) }
         if flags.contains(.maskCommand) { modifiers.insert(.command) }
-        let handler = onKeyDown
-        DispatchQueue.main.async {
-            handler?(keyCode, modifiers)
+        DispatchQueue.main.async { [weak self, modifiers] in
+            self?.onKeyDown?(keyCode, modifiers)
         }
         return nil
     }

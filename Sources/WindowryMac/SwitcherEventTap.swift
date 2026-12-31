@@ -23,12 +23,13 @@ enum SwitcherWindowAction {
 /// The tap callback runs on a dedicated run-loop thread. It makes the swallow/navigate decision
 /// synchronously, then hops to the main actor for UI work. Tab key events are consumed only while
 /// a switcher session is active (or when they are the opening chord); everything else passes through.
-final class SwitcherEventTap {
-    var onOpen: ((_ allApps: Bool, _ backward: Bool) -> Void)?
-    var onMove: ((SwitcherDirection) -> Void)?
-    var onCommit: (() -> Void)?
-    var onCancel: (() -> Void)?
-    var onAction: ((SwitcherWindowAction) -> Void)?
+/// UI callbacks belong to the main actor. The lock protects the tap thread’s shared state.
+final class SwitcherEventTap: @unchecked Sendable {
+    @MainActor var onOpen: ((_ allApps: Bool, _ backward: Bool) -> Void)?
+    @MainActor var onMove: ((SwitcherDirection) -> Void)?
+    @MainActor var onCommit: (() -> Void)?
+    @MainActor var onCancel: (() -> Void)?
+    @MainActor var onAction: ((SwitcherWindowAction) -> Void)?
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -40,14 +41,16 @@ final class SwitcherEventTap {
     private var verticalMode = false
     private var opensVertical = false
     private var modifierWasDown = false
-    private var started = false
+    @MainActor private var started = false
+
+    @MainActor init() {}
 
     deinit {
-        stop()
+        invalidateTap()
     }
 
     @discardableResult
-    func start() -> Bool {
+    @MainActor func start() -> Bool {
         guard !started else { return true }
         let mask: CGEventMask = (1 << CGEventType.keyDown.rawValue)
             | (1 << CGEventType.keyUp.rawValue)
@@ -61,17 +64,19 @@ final class SwitcherEventTap {
         else {
             return false
         }
-        tap = created
         guard let createdSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, created, 0) else {
             CFMachPortInvalidate(created)
-            tap = nil
             return false
         }
-        source = createdSource
+        lock.withLock {
+            tap = created
+            source = createdSource
+        }
+        let identity = ObjectIdentifier(created)
         let thread = Thread { [weak self] in
             guard let self else { return }
             lock.lock()
-            guard let source, let tap else {
+            guard let source, let tap, ObjectIdentifier(tap) == identity else {
                 lock.unlock()
                 return
             }
@@ -88,9 +93,13 @@ final class SwitcherEventTap {
         return true
     }
 
-    func stop() {
+    @MainActor func stop() {
         guard started else { return }
         started = false
+        invalidateTap()
+    }
+
+    private func invalidateTap() {
         lock.lock()
         let tap = tap
         let runLoop = runLoop

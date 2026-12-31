@@ -93,14 +93,14 @@ private func placement() -> Placement {
     let items = (0 ..< 80).map { WindowSwitcherModel.Item(id: UUID(), pid: 1, appName: "Editor", title: "Doc \($0)",
                                                           isMinimized: false, icon: icon, thumbnail: nil) }
     let size = CGSize(width: 640, height: 460)
-    model.configure(items: items, style: .horizontal, backward: true, scopeTitle: "All", available: size)
+    model.configure(items: items, style: .horizontal, backward: true, available: size)
     #expect(model.gridColumns == 3)
     #expect(model.preferredSize.width <= size.width && model.preferredSize.height <= size.height)
     #expect(model.selectedIndex == 79)
     model.move(.next)
     model.move(.down)
     #expect(model.selectedIndex == 3)
-    model.configure(items: items, style: .vertical, backward: false, scopeTitle: "All", available: size)
+    model.configure(items: items, style: .vertical, backward: false, available: size)
     #expect(model.preferredSize.height <= size.height)
     model.query = "Doc 7"
     model.move(.next)
@@ -333,6 +333,41 @@ private func placement() -> Placement {
     #expect(model.items.first?.id == items[1].id)
 }
 
+@Test func switcherCapturesOnlyDisplayedPixels() {
+    let target = CGSize(width: 400, height: 244)
+    let portrait = CGSize(width: 500, height: 1000)
+    let wide = CGSize(width: 1000, height: 450)
+    #expect(WindowThumbnailService.captureScale(size: portrait, longestSide: 440, fitting: target) == 0.244)
+    #expect(WindowThumbnailService.captureScale(size: wide, longestSide: 440, fitting: target) == 0.4)
+    #expect(WindowThumbnailService.captureScale(size: wide, longestSide: 440, fitting: nil) == 0.44)
+    #expect(WindowThumbnailService.captureScale(size: target, longestSide: 440, fitting: target) == 1)
+}
+
+@MainActor @Test func switcherSizesPreviewsByCountAndSpace() {
+    for (count, expected) in [(1, 240), (3, 240), (4, 216), (5, 216), (6, 196), (10, 196), (11, 180)] {
+        #expect(WindowSwitcherModel.adaptiveWidth(count: count, availableGrid: 1400) == CGFloat(expected))
+    }
+    #expect(WindowSwitcherModel.adaptiveWidth(count: 5, availableGrid: 998) == 190)
+}
+
+@Test func switcherPreservesLegacyWidthsAndExplicitMode() throws {
+    var settings = WorkspaceOptions()
+    #expect(settings.adaptivePreviews)
+    settings.previewWidth = 208
+    let encoder = JSONEncoder()
+    let decoder = JSONDecoder()
+    var restored = try decoder.decode(WorkspaceOptions.self, from: encoder.encode(settings))
+    #expect(!restored.adaptivePreviews)
+    restored.adaptivePreviews = true
+    restored = try decoder.decode(WorkspaceOptions.self, from: encoder.encode(restored))
+    #expect(restored.adaptivePreviews)
+    #expect(restored.previewWidth == 208)
+    restored.adaptivePreviews = false
+    restored.previewWidth = 164
+    let fixed = try decoder.decode(WorkspaceOptions.self, from: encoder.encode(restored))
+    #expect(!fixed.adaptivePreviews)
+}
+
 @MainActor @Test func switcherAddsColumnOnlyWhenBothTilesFit() {
     let model = WindowSwitcherModel()
     let items = (0 ..< 2).map { WindowSwitcherModel.Item(
@@ -343,10 +378,18 @@ private func placement() -> Placement {
         isMinimized: false,
         icon: NSImage()
     ) }
+    model.manualTileWidth = 228
+    model.configure(items: items, style: .horizontal, backward: false, available: CGSize(width: 1200, height: 800))
+    #expect(model.tileWidth == 228)
+    #expect(model.fitsSingleRow)
+    model.configure(items: items, style: .horizontal, backward: false, available: CGSize(width: 1200, height: 140))
+    #expect(!model.fitsSingleRow)
+    model.manualTileWidth = nil
     for width in [411, 412] {
         let size = CGSize(width: width, height: 380)
-        model.configure(items: items, style: .horizontal, backward: false, scopeTitle: "All", available: size)
+        model.configure(items: items, style: .horizontal, backward: false, available: size)
         #expect(model.gridColumns == (width == 412 ? 2 : 1))
+        #expect(model.fitsSingleRow == (width == 412))
         #expect(model.preferredSize.width <= size.width - 2 * UISpace.group)
         #expect(model.preferredSize.height <= size.height - 2 * UISpace.group)
     }
@@ -386,4 +429,80 @@ private func placement() -> Placement {
     #expect(permissions.screenRecordingTrusted)
     #expect(changes == 1)
     #expect(captures == initial)
+}
+
+@Test func controlSocketTransfersLargeMessagesAndHandlesDisconnect() throws {
+    var sockets: [Int32] = [-1, -1]
+    try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0)
+    let sender = sockets[0]
+    let receiver = sockets[1]
+    defer { close(sender) }
+    let payload = Data(repeating: 65, count: 256 * 1024)
+    let writer = DispatchGroup()
+    DispatchQueue.global().async(group: writer) {
+        #expect(ControlSocket.writeMessage(payload, to: sender))
+        shutdown(sender, SHUT_WR)
+    }
+    let received = ControlSocket.readMessage(from: receiver, limit: payload.count + 1)
+    close(receiver)
+    writer.wait()
+    #expect(received == payload)
+    #expect(!ControlSocket.writeMessage(payload, to: sender))
+}
+
+@Test func controlSocketRejectsOversizedMessages() throws {
+    var sockets: [Int32] = [-1, -1]
+    try #require(socketpair(AF_UNIX, SOCK_STREAM, 0, &sockets) == 0)
+    defer {
+        close(sockets[0])
+        close(sockets[1])
+    }
+    try #require(ControlSocket.writeMessage(Data("1234".utf8), to: sockets[0]))
+    #expect(ControlSocket.readMessage(from: sockets[1], limit: 4) == nil)
+}
+
+@MainActor @Test func switcherSkipsCachedAndFilteredThumbnailPublications() {
+    let model = WindowSwitcherModel()
+    let image = NSImage(size: NSSize(width: 32, height: 24))
+    let items = ["Alpha", "Bravo"].map {
+        WindowSwitcherModel.Item(id: UUID(), pid: 1, appName: "Editor", title: $0, isMinimized: false, icon: image, thumbnail: nil)
+    }
+    model.configure(items: items, style: .vertical, backward: false, available: CGSize(width: 800, height: 600))
+    model.query = "Alpha"
+    var publications = 0
+    let subscription = model.$items.dropFirst().sink { _ in publications += 1 }
+    defer { subscription.cancel() }
+    model.updateThumbnails([items[1].id: image])
+    #expect(publications == 0)
+    model.updateThumbnails([items[0].id: image])
+    model.updateThumbnails([items[0].id: image, items[1].id: image])
+    #expect(publications == 1)
+    #expect(model.selectedItem?.id == items[0].id)
+    model.clearQuery()
+    #expect(model.items.allSatisfy { $0.thumbnail === image })
+}
+
+@MainActor @Test func switcherKeepsLayoutAndSelectionDuringProgressiveCapture() {
+    let model = WindowSwitcherModel()
+    model.previewsEnabled = true
+    let image = NSImage(size: NSSize(width: 240, height: 120))
+    let items = (0 ..< 6).map {
+        WindowSwitcherModel.Item(id: UUID(), pid: 1, appName: "Editor", title: "Doc \($0)", isMinimized: false, icon: image)
+    }
+    model.configure(items: items, style: .horizontal, backward: false, available: CGSize(width: 1200, height: 800))
+    let size = model.preferredSize
+    for (index, item) in items.reversed().enumerated() {
+        model.updateThumbnails([item.id: image])
+        #expect(model.items.compactMap(\.thumbnail).count == index + 1)
+        #expect(model.selectedItem?.id == items[1].id)
+        #expect(model.preferredSize == size)
+    }
+    model.clearSession()
+    #expect(model.items.isEmpty)
+    #expect(model.selectedItem == nil)
+    model.updateThumbnails([items[0].id: image])
+    #expect(model.items.isEmpty)
+    model.configure(items: items, style: .horizontal, backward: true, available: size)
+    #expect(model.selectedItem?.id == items.last?.id)
+    #expect(model.items.allSatisfy { $0.thumbnail == nil })
 }

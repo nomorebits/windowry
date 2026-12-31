@@ -51,9 +51,10 @@ private final class SuggestionPanel: NSPanel {
         guard pointerTimer?.timeInterval != interval else { return }
         pointerTimer?.invalidate()
         let timer = Timer(fire: Date(timeIntervalSinceNow: interval), interval: interval, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let identity = ObjectIdentifier(timer)
             MainActor.assumeIsolated {
-                guard let self else { timer.invalidate(); return }
-                guard self.pointerTimer === timer else { return }
+                guard self.pointerTimer.map(ObjectIdentifier.init) == identity else { return }
                 if self.isVisible, self.occlusionState.contains(.visible) { self.updatePointer() }
                 self.schedulePointerTimer(self.pointerInterval)
             }

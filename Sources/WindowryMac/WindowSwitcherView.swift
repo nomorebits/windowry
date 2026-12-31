@@ -37,7 +37,6 @@ final class WindowSwitcherModel: ObservableObject {
     }
 
     @Published private(set) var style: SwitcherStyle = .horizontal
-    @Published private(set) var scopeTitle: String = "All Windows"
 
     private var allItems: [Item] = []
     private(set) var gridColumns = 5
@@ -53,17 +52,35 @@ final class WindowSwitcherModel: ObservableObject {
         return items[selectedIndex]
     }
 
-    var totalCount: Int { allItems.count }
+    var previewsEnabled = false
+    var manualTileWidth: CGFloat?
+    private var maximumTileWidth: CGFloat = 164
 
-    var commitHint = "Release Command to switch"
-    var maximumTileWidth: CGFloat = 164
-    var thumbnailHeight: CGFloat { maximumTileWidth * 92 / 164 }
-    var tileHeight: CGFloat { thumbnailHeight + 64 }
+    static func adaptiveWidth(count: Int, availableGrid: CGFloat) -> CGFloat {
+        let target: CGFloat = switch count {
+        case ...3: 240
+        case 4 ... 5: 216
+        case 6 ... 10: 196
+        default: 180
+        }
+        // Keep the old grid density on narrow screens, allowing fewer columns below 164 pt.
+        let columns = CGFloat(max(1, min(count, 5)))
+        let fittingWidth = ((availableGrid + UISpace.row) / columns - UISpace.row).rounded(.down)
+        return min(target, max(164, fittingWidth))
+    }
+
+    var thumbnailHeight: CGFloat { tileWidth * 92 / 164 }
+    var tileHeight: CGFloat { thumbnailHeight + 2 * UISpace.related }
     let rowHeight: CGFloat = 52
     let searchHeight: CGFloat = 40
-    let footerHeight: CGFloat = 20
     var tileWidth: CGFloat { min(maximumTileWidth, max(1, bounds.width - 2 * UISpace.section)) }
     var thumbnailWidth: CGFloat { max(1, tileWidth - 2 * UISpace.related) }
+
+    var fitsSingleRow: Bool {
+        items.count <= gridColumns &&
+            tileHeight + 2 * (UISpace.section + UISpace.tight) <= bounds.height &&
+            tileWidth <= bounds.width - 2 * UISpace.section
+    }
 
     var preferredSize: CGSize {
         let inset = 2 * UISpace.section
@@ -74,22 +91,22 @@ final class WindowSwitcherModel: ObservableObject {
             let rows = max(1, (allItems.count + gridColumns - 1) / gridColumns)
             width = max(380, CGFloat(gridColumns) * tileWidth + CGFloat(gridColumns - 1) * UISpace.row + inset)
             let grid = CGFloat(rows) * tileHeight + CGFloat(rows - 1) * UISpace.row
-            height = grid + inset + 2 * UISpace.tight + UISpace.related + footerHeight
+            height = grid + inset + 2 * UISpace.tight
         case .vertical:
             let rows = min(max(allItems.count, 1), 8)
             let list = CGFloat(rows) * rowHeight + CGFloat(rows - 1) * UISpace.tight
             width = 620
-            height = list + inset + searchHeight + 2 * UISpace.row + footerHeight
+            height = list + inset + searchHeight + UISpace.row
         }
         return CGSize(width: min(width, bounds.width), height: min(height, bounds.height))
     }
 
-    func configure(items: [Item], style: SwitcherStyle, backward: Bool, scopeTitle: String, available: CGSize) {
+    func configure(items: [Item], style: SwitcherStyle, backward: Bool, available: CGSize) {
         self.style = style
-        self.scopeTitle = scopeTitle
         allItems = items
         bounds = CGSize(width: max(1, available.width - 2 * UISpace.group), height: max(1, available.height - 2 * UISpace.group))
         let availableGrid = bounds.width - 2 * UISpace.section
+        maximumTileWidth = manualTileWidth ?? Self.adaptiveWidth(count: items.count, availableGrid: availableGrid)
         let capacity = Int((availableGrid + UISpace.row) / (maximumTileWidth + UISpace.row))
         gridColumns = max(1, min(5, items.count, capacity))
         searchIndex = nil
@@ -107,18 +124,37 @@ final class WindowSwitcherModel: ObservableObject {
         }
     }
 
+    /// A reusable hosting view must not retain a previous session's titles or images.
+    func clearSession() {
+        allItems.removeAll()
+        items.removeAll()
+        searchIndex = nil
+        query = ""
+        selectedIndex = 0
+    }
+
     func updateThumbnails(_ images: [UUID: NSImage]) {
         guard !images.isEmpty else { return }
+        var changed = false
         for index in allItems.indices {
-            if let image = images[allItems[index].id] {
-                allItems[index].thumbnail = image
-            }
+            guard let image = images[allItems[index].id], allItems[index].thumbnail !== image else { continue }
+            allItems[index].thumbnail = image
+            changed = true
         }
-        items = items.map { item in
-            var updated = item
-            updated.thumbnail = images[item.id] ?? item.thumbnail
-            return updated
+        guard changed else { return }
+        if style == .horizontal || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items = allItems
+            return
         }
+        // Preserve search order and selection. Hidden matches only need the backing store updated.
+        var visible = items
+        var visibleChanged = false
+        for index in visible.indices {
+            guard let image = images[visible[index].id], visible[index].thumbnail !== image else { continue }
+            visible[index].thumbnail = image
+            visibleChanged = true
+        }
+        if visibleChanged { items = visible }
     }
 
     func clearQuery() {
@@ -170,12 +206,16 @@ final class WindowSwitcherModel: ObservableObject {
 struct WindowSwitcherView: View {
     @ObservedObject var model: WindowSwitcherModel
     @FocusState private var searchFocused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         content
             .frame(width: model.preferredSize.width, height: model.preferredSize.height)
             .windowryPanel()
+            // Show cached cards on the first frame and replace each capture immediately.
+            .transaction { transaction in
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
             .onAppear {
                 if model.style == .vertical {
                     DispatchQueue.main.async { searchFocused = true }
@@ -195,91 +235,70 @@ struct WindowSwitcherView: View {
     // MARK: Horizontal thumbnails
 
     private var horizontalContent: some View {
-        VStack(spacing: UISpace.related) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(
-                        columns: Array(repeating: GridItem(.fixed(model.tileWidth), spacing: UISpace.row), count: model.gridColumns),
-                        spacing: UISpace.row
-                    ) {
-                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                            card(item, selected: index == model.selectedIndex)
-                                .id(item.id)
-                                .contentShape(RoundedRectangle(cornerRadius: WindowryDesign.cardRadius, style: .continuous))
-                                .onTapGesture { model.pick(item.id) }
-                                .onHover { model.onCard?(item.id, $0) }
-                                .switcherAccessibility(item, selected: index == model.selectedIndex) { model.pick(item.id) }
-                        }
-                    }
+        Group {
+            if model.fitsSingleRow {
+                HStack(spacing: UISpace.row) { cards }
                     .padding(.vertical, UISpace.tight)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: model.selectedItem?.id, initial: true) { _, id in
-                    if let id { proxy.scrollTo(id) }
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVGrid(
+                            columns: Array(repeating: GridItem(.fixed(model.tileWidth), spacing: UISpace.row), count: model.gridColumns),
+                            spacing: UISpace.row
+                        ) { cards }
+                            .padding(.vertical, UISpace.tight)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onChange(of: model.selectedItem?.id, initial: true) { _, id in
+                        if let id { proxy.scrollTo(id) }
+                    }
                 }
             }
-            HStack(spacing: UISpace.related) {
-                Text("\(model.selectedIndex + 1)/\(model.totalCount) · \(model.scopeTitle)")
-                    .lineLimit(1)
-                    .font(WindowryDesign.heading)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    Text(model.commitHint + " · Esc to cancel").fixedSize()
-                    Text(model.commitHint)
-                }
-                .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .frame(height: model.footerHeight)
         }
         .padding(UISpace.section)
     }
 
+    private var cards: some View {
+        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+            card(item, selected: index == model.selectedIndex)
+                .id(item.id)
+                .contentShape(RoundedRectangle(cornerRadius: WindowryDesign.cardRadius, style: .continuous))
+                .onTapGesture { model.pick(item.id) }
+                .switcherHover(item.id, action: model.onCard)
+                .switcherAccessibility(item, selected: index == model.selectedIndex) { model.pick(item.id) }
+        }
+    }
+
     private func card(_ item: WindowSwitcherModel.Item, selected: Bool) -> some View {
-        VStack(alignment: .leading, spacing: UISpace.tight) {
-            ZStack {
-                RoundedRectangle(cornerRadius: WindowryDesign.itemRadius, style: .continuous)
-                    .fill(Color.white.opacity(0.06))
-                if let thumbnail = item.thumbnail {
-                    Image(nsImage: thumbnail)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: model.thumbnailWidth, height: model.thumbnailHeight)
-                        .clipShape(RoundedRectangle(cornerRadius: WindowryDesign.itemRadius, style: .continuous))
-                } else {
-                    VStack(spacing: UISpace.related) {
-                        Image(nsImage: item.icon)
+        ZStack(alignment: .bottomLeading) {
+            if model.previewsEnabled, !item.isMinimized {
+                // Keep the badge anchored while the screenshot appears underneath it.
+                ZStack {
+                    if let thumbnail = item.thumbnail {
+                        Image(nsImage: thumbnail)
                             .resizable()
-                            .interpolation(.high)
-                            .frame(width: 44, height: 44)
-                        Text(item.isMinimized ? "Minimized" : "No preview")
-                            .font(WindowryDesign.metadata)
-                            .foregroundStyle(.secondary)
+                            .scaledToFit()
+                            .transition(.identity)
                     }
                 }
-            }
-            .frame(width: model.thumbnailWidth, height: model.thumbnailHeight)
-            .clipped()
-
-            HStack(spacing: UISpace.related) {
+                .frame(width: model.thumbnailWidth, height: model.thumbnailHeight)
+                .clipShape(RoundedRectangle(cornerRadius: WindowryDesign.itemRadius, style: .continuous))
                 Image(nsImage: item.icon)
                     .resizable()
-                    .interpolation(.high)
-                    .frame(width: 17, height: 17)
-                Text(item.displayTitle)
-                    .truncationMode(.middle)
-                    .font(WindowryDesign.heading)
-                    .lineLimit(1)
+                    .frame(width: 22, height: 22)
+            } else {
+                Image(nsImage: item.icon)
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                    .frame(width: model.thumbnailWidth, height: model.thumbnailHeight)
+                if item.isMinimized {
+                    Image(systemName: "minus.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
             }
-            Text(item.appName + (item.isMinimized ? " · Minimized" : ""))
-                .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
         }
         .padding(UISpace.related)
-        .frame(width: model.tileWidth, height: model.tileHeight, alignment: .topLeading)
+        .frame(width: model.tileWidth, height: model.tileHeight)
         .background(
             RoundedRectangle(cornerRadius: WindowryDesign.cardRadius, style: .continuous)
                 .fill(selected ? Color.accentColor.opacity(0.30) : Color.white.opacity(0.06))
@@ -296,7 +315,6 @@ struct WindowSwitcherView: View {
                     .padding(UISpace.row)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: model.selectedIndex)
     }
 
     // MARK: Vertical searchable list
@@ -350,7 +368,7 @@ struct WindowSwitcherView: View {
                                     .id(item.id)
                                     .contentShape(RoundedRectangle(cornerRadius: WindowryDesign.itemRadius, style: .continuous))
                                     .onTapGesture { model.pick(item.id) }
-                                    .onHover { model.onCard?(item.id, $0) }
+                                    .switcherHover(item.id, action: model.onCard)
                                     .switcherAccessibility(item, selected: index == model.selectedIndex) { model.pick(item.id) }
                             }
                         }
@@ -360,21 +378,6 @@ struct WindowSwitcherView: View {
                     }
                 }
             }
-
-            HStack(spacing: UISpace.related) {
-                Text("↑↓ navigate · Return switch · Esc cancel")
-                    .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                ViewThatFits(in: .horizontal) {
-                    Text("⌘W close · ⌘M minimize · ⌘H hide · ⌘Q quit").fixedSize()
-                    Color.clear.frame(width: 0, height: 0)
-                }
-                .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .frame(height: model.footerHeight)
         }
         .padding(UISpace.section)
     }
@@ -426,6 +429,15 @@ struct WindowSwitcherView: View {
 }
 
 private extension View {
+    @ViewBuilder
+    func switcherHover(_ id: UUID, action: ((UUID, Bool) -> Void)?) -> some View {
+        if let action {
+            onHover { action(id, $0) }
+        } else {
+            self
+        }
+    }
+
     func switcherAccessibility(_ item: WindowSwitcherModel.Item, selected: Bool, pick: @escaping () -> Void) -> some View {
         help(item.displayTitle)
             .accessibilityElement(children: .ignore)
