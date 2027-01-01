@@ -28,6 +28,8 @@
     <a href="#privacy">Privacy</a>
     &nbsp;·&nbsp;
     <a href="#development">Development</a>
+    &nbsp;·&nbsp;
+    <a href="#support-windowry">Support</a>
   </p>
 
 </div>
@@ -227,6 +229,12 @@ The build uses Swift Package Manager and works with only the Xcode Command Line 
 | `Docs/Releasing.md` | Maintainer release checklist |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup expectations and contribution guidelines. Security issues should be reported privately via [SECURITY.md](SECURITY.md). Our community standards are in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and notable changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Support Windowry
+
+Windowry is free and open source. If it makes your day a little easier, you can support its development with a one-time tip.
+
+<a href="https://buymeacoffee.com/nomorebits"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" width="178" alt="Buy nomorebits a coffee" /></a>
 
 ## License
 

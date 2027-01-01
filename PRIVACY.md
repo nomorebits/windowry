@@ -38,6 +38,7 @@ Current builds of Windowry do not contact a server to check for updates and make
 
 - **Check for Releases…** (Settings → About and the menu bar) opens the GitHub Releases page in your default browser. Your browser’s own privacy policy applies from that point.
 - The **Project on GitHub**, **Report an Issue** and **Privacy Policy** links in Settings → About open GitHub in your browser when clicked.
+- **Buy Me a Coffee** in Settings → About opens the nomorebits page in your browser when clicked. Windowry never receives your payment details.
 - Any future online or self-updating feature will be opt-in and will be disclosed here and in the changelog before release.
 
 ## Removing your data

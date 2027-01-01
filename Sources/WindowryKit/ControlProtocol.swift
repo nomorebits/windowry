@@ -15,6 +15,7 @@ public let windowryBundleIdentifier = "io.github.nomorebits.windowry"
 
 /// Public project links. Windowry never fetches these itself — links open in the user's browser.
 public enum WindowryProject {
+    public static let buyMeACoffeeURL = URL(string: "https://buymeacoffee.com/nomorebits")!
     public static let repositoryURL = URL(string: "https://github.com/nomorebits/windowry")!
     public static let releasesURL = URL(string: "https://github.com/nomorebits/windowry/releases")!
     public static let privacyURL = repositoryURL.appending(path: "blob/main/PRIVACY.md")

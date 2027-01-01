@@ -70,6 +70,20 @@ struct AboutSettingsView: View {
                 Divider()
                 projectLink("Privacy Policy", symbol: "hand.raised", url: WindowryProject.privacyURL)
             }
+            SettingsCard(title: "Support Windowry") {
+                HStack(spacing: UISpace.row) {
+                    Text("If Windowry makes your day easier, you can help fund its development with a tip.")
+                        .font(WindowryDesign.detail)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Link(destination: WindowryProject.buyMeACoffeeURL) {
+                        Label("Buy Me a Coffee", systemImage: "cup.and.saucer.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
+                    .help("Open nomorebits on Buy Me a Coffee in your default browser.")
+                }
+            }
         }
     }
 
