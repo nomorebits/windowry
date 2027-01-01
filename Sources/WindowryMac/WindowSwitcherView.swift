@@ -285,11 +285,11 @@ struct WindowSwitcherView: View {
                 .clipShape(RoundedRectangle(cornerRadius: WindowryDesign.itemRadius, style: .continuous))
                 Image(nsImage: item.icon)
                     .resizable()
-                    .frame(width: 22, height: 22)
+                    .frame(width: 28, height: 28)
             } else {
                 Image(nsImage: item.icon)
                     .resizable()
-                    .frame(width: 44, height: 44)
+                    .frame(width: 48, height: 48)
                     .frame(width: model.thumbnailWidth, height: model.thumbnailHeight)
                 if item.isMinimized {
                     Image(systemName: "minus.circle.fill")
