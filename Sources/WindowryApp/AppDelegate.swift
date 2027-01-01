@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private let coordinator: WindowryCoordinator
     private var statusItem: NSStatusItem?
     private var statusMenu: NSMenu?
+    private var settingsNavigation = SettingsNavigation()
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
 
@@ -145,7 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
     func windowWillClose(_ notification: Notification) {
         guard let closing = notification.object as? NSWindow else { return }
-        if closing === settingsWindow { settingsWindow = nil }
+        if closing === settingsWindow {
+            settingsWindow = nil
+            settingsNavigation = SettingsNavigation()
+        }
         if closing === onboardingWindow { onboardingWindow = nil }
     }
 
@@ -257,7 +261,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         layouts.addItem(none)
         noLayoutsItem = none
         layouts.addItem(.separator())
-        let manageLayouts = NSMenuItem(title: "Manage Layouts…", action: #selector(showSettings), keyEquivalent: "")
+        let manageLayouts = NSMenuItem(title: "Manage Layouts…", action: #selector(showLayoutsSettings), keyEquivalent: "")
         manageLayouts.target = self
         layouts.addItem(manageLayouts)
         layoutsItem.submenu = layouts
@@ -423,6 +427,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let key = sender.representedObject as? String { coordinator.moveToDisplay(key) }
     }
 
+    @objc private func showLayoutsSettings() {
+        settingsNavigation.selectedSection = .layouts
+        showSettings()
+    }
+
     @objc private func showSettings() {
         if settingsWindow == nil {
             let view = SettingsView(
@@ -430,7 +439,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 permissions: permissions,
                 coordinator: coordinator,
                 macOSTiling: coordinator.macOSTiling,
-                launchAtLogin: coordinator.launchAtLogin
+                launchAtLogin: coordinator.launchAtLogin,
+                navigation: settingsNavigation
             )
             let window = makeWindow(title: "Windowry Settings", rootView: view, size: WindowryDesign.settingsDefault, resizable: true)
             settingsWindow = window

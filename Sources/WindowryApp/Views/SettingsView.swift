@@ -12,6 +12,11 @@ import SwiftUI
 import WindowryKit
 import WindowryMac
 
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published var selectedSection: SettingsView.SettingsSection = .general
+}
+
 /// Sidebar-driven settings window. Each feature gets a stable section with its own scroll.
 struct SettingsView: View {
     @ObservedObject var preferences: Preferences
@@ -22,7 +27,7 @@ struct SettingsView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @StateObject private var shortcutRecorder = ShortcutRecorderModel()
     @Environment(\.colorSchemeContrast) private var contrast
-    @State private var selectedSection: SettingsSection = .general
+    @ObservedObject var navigation: SettingsNavigation
     @State private var hoveredSection: SettingsSection?
     @State private var exclusions = ExclusionEditorState()
     @State private var showResetScreenRecording = false
@@ -30,7 +35,7 @@ struct SettingsView: View {
     @State private var layouts = LayoutEditorState()
     @State private var copiedVersionInfo = false
 
-    private enum SettingsSection: String, CaseIterable, Identifiable {
+    enum SettingsSection: String, CaseIterable, Identifiable {
         case general, windows, switcher, dock, layouts, shortcuts, about
 
         var id: String { rawValue }
@@ -95,7 +100,7 @@ struct SettingsView: View {
                 .frame(maxWidth: WindowryDesign.detailWidth, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .center)
             }
-            .id(selectedSection)
+            .id(navigation.selectedSection)
             .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
         }
         .frame(minWidth: WindowryDesign.settingsMinimum.width, minHeight: WindowryDesign.settingsMinimum.height)
@@ -111,7 +116,7 @@ struct SettingsView: View {
         .onReceive(coordinator.$layoutRecipes) { recipes in
             shortcutRecorder.updateRecipeTitles(Dictionary(uniqueKeysWithValues: recipes.map { ($0.id, $0.name) }))
         }
-        .onChange(of: selectedSection) { _, newValue in
+        .onChange(of: navigation.selectedSection) { _, newValue in
             // Leaving the Shortcuts section must never leave global hotkeys suspended.
             if newValue != .shortcuts { shortcutRecorder.cancelAll() }
         }
@@ -177,10 +182,10 @@ struct SettingsView: View {
     }
 
     private func sidebarButton(_ section: SettingsSection) -> some View {
-        let isSelected = selectedSection == section
+        let isSelected = navigation.selectedSection == section
         let isHovered = hoveredSection == section
         let showsWarning = section == .general && !permissions.accessibilityTrusted
-        return Button { selectedSection = section } label: {
+        return Button { navigation.selectedSection = section } label: {
             HStack(spacing: UISpace.related) {
                 Image(systemName: section.symbolName)
                     .font(WindowryDesign.heading)
@@ -233,10 +238,10 @@ struct SettingsView: View {
 
     private var sectionHeader: some View {
         VStack(alignment: .leading, spacing: UISpace.tight) {
-            Text(selectedSection.title)
+            Text(navigation.selectedSection.title)
                 .font(WindowryDesign.pageTitle)
                 .accessibilityAddTraits(.isHeader)
-            Text(selectedSection.subtitle)
+            Text(navigation.selectedSection.subtitle)
                 .font(WindowryDesign.detail)
                 .foregroundStyle(.secondary)
         }
@@ -245,7 +250,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var detailContent: some View {
-        switch selectedSection {
+        switch navigation.selectedSection {
         case .general:
             GeneralSettingsView(
                 preferences: preferences,
