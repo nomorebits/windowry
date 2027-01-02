@@ -4,6 +4,8 @@ Windowry follows [Semantic Versioning](https://semver.org/). This changelog uses
 
 ## Unreleased
 
+## 1.1.0 — 2027-01-02
+
 ### Interface improvements
 
 - Strengthen secondary text contrast across Settings and setup.

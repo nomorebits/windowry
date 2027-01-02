@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/nomorebits/windowry/releases"><img src="https://img.shields.io/badge/source-1.1.0-blue" alt="Windowry source version 1.1.0" /></a>
+    <a href="https://github.com/nomorebits/windowry/releases"><img src="https://img.shields.io/badge/release-1.1.0-blue" alt="Windowry version 1.1.0" /></a>
     <a href="https://github.com/nomorebits/windowry/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nomorebits/windowry/ci.yml?branch=main&label=CI" alt="CI status" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later" /></a>
     <img src="https://img.shields.io/badge/macOS-26%2B-3b3560" alt="macOS 26 or later" />
@@ -52,7 +52,7 @@ Windowry needs **macOS 26 Tahoe or later** on Apple silicon or a [compatible Int
 
 ### Download
 
-Find signed downloads for Apple silicon and Intel and their SHA-256 checksums on [GitHub Releases](https://github.com/nomorebits/windowry/releases). This README describes the 1.1.0 source tree. If the latest download is older, [build from source](#build-from-source) to try the new features.
+[Download Windowry 1.1.0](https://github.com/nomorebits/windowry/releases/tag/v1.1.0) for Apple silicon and Intel. The release includes a universal ZIP, a DMG and SHA-256 checksums.
 
 1. Download either the DMG or the ZIP and [verify the checksum](#signing-and-verification).
 2. Open the DMG or extract the ZIP. Move **Windowry.app** to Applications and open it from there.
