@@ -29,7 +29,7 @@ struct ShortcutsSettingsView: View {
             HStack(alignment: .top, spacing: UISpace.related) {
                 Text("Click a shortcut to record a new one. Esc cancels · Delete clears.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 SettingsInfoButton(label: "About global shortcuts", help: "How shortcut recording and registration work") {
@@ -39,14 +39,14 @@ struct ShortcutsSettingsView: View {
                             + "command or clear a recipe shortcut."
                     )
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     Text(
                         "Arrow shortcuts follow the current mode. Shortcuts are registered with Carbon, so they need no extra "
                             + "permission and cost nothing while idle."
                     )
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -58,7 +58,7 @@ struct ShortcutsSettingsView: View {
                             Text(group.title.uppercased())
                                 .font(WindowryDesign.detail.weight(.semibold))
                                 .accessibilityAddTraits(.isHeader)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsDetail)
                             VStack(alignment: .leading, spacing: UISpace.related) {
                                 ForEach(actions, id: \.self) { action in
                                     shortcutRow(for: .builtin(action))
@@ -72,7 +72,7 @@ struct ShortcutsSettingsView: View {
                         Text(ShortcutGroup.layouts.title.uppercased())
                             .font(WindowryDesign.detail.weight(.semibold))
                             .accessibilityAddTraits(.isHeader)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                         VStack(alignment: .leading, spacing: UISpace.related) {
                             ForEach(coordinator.layoutRecipes) { recipe in
                                 shortcutRow(for: .recipe(recipe.id))
@@ -140,7 +140,7 @@ struct ShortcutsSettingsView: View {
                         .font(WindowryDesign.heading)
                     Text(shortcutDetail(target))
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: UISpace.tight)
@@ -150,7 +150,7 @@ struct ShortcutsSettingsView: View {
                     } label: {
                         Image(systemName: isRecipe ? "xmark.circle" : "arrow.uturn.backward")
                             .font(WindowryDesign.symbol)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .frame(width: WindowryDesign.target, height: WindowryDesign.target)
                             .contentShape(Rectangle())
                     }
@@ -187,7 +187,7 @@ struct ShortcutsSettingsView: View {
             } else if binding?.usesTopRowFunctionKey == true {
                 Label("Hold Fn or Globe too if your top row controls media or system features.", systemImage: "info.circle")
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

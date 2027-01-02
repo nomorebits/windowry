@@ -19,6 +19,20 @@ public struct LaunchedAppReport: Sendable {
     public let bundleIdentifier: String
     public let appName: String
     public let detail: String?
+
+    public var summary: String {
+        switch outcome {
+        case "wouldLaunch": "Would launch \(appName)"
+        case "wouldReopen": "Would reopen \(appName)"
+        case "excluded": "\(appName) is excluded by a rule."
+        case "notInstalled": "\(appName) is not installed."
+        case "alreadyRunning": "\(appName) already has a window. Open any additional windows manually."
+        case "noWindow": "\(appName) did not open a window within five seconds."
+        case "failed": "Couldn’t open \(appName). \(detail ?? "")"
+        case "reopened": "Reopened \(appName)"
+        default: "Launched \(appName)"
+        }
+    }
 }
 
 public struct LayoutApplyReport: Sendable {
@@ -29,16 +43,19 @@ public struct LayoutApplyReport: Sendable {
     public let launchedApps: [LaunchedAppReport]
 
     public var movedCount: Int { appliedWindowIDs.count }
+    public func count(dryRun: Bool) -> Int { dryRun ? plan.moves.count : movedCount }
 }
 
 public enum LayoutRecipeActionError: LocalizedError {
     case accessibilityRequired
-    case busy
+    case busy, notFound, modeChanged
 
     public var errorDescription: String? {
         switch self {
         case .accessibilityRequired:
             return "Accessibility access is required to save or apply layout recipes."
+        case .notFound: return "That layout recipe no longer exists."
+        case .modeChanged: return "The arrangement mode changed. Preview the layout again."
         case .busy: return "A layout operation is already in progress."
         }
     }
@@ -75,12 +92,9 @@ public final class WindowryCoordinator: ObservableObject {
     @Published public internal(set) var monitors: [Monitor] = []
     var recovery = DisplayRecovery()
     var reconnectTask: Task<Void, Never>?
-    var syncedFrames: [UUID: CGRect] = [:]
-    var snapGroups: [TabGroup] = []
     private var controlServer: ControlServer?
     private var switcher: WindowSwitcherController?
     var dockPreview: DockPreviewController?
-    var tabBars: TabBarOverlayController?
     var isUserDraggingWindow = false
     let log = Logger(subsystem: "io.github.nomorebits.windowry", category: "coordinator")
 
@@ -108,7 +122,6 @@ public final class WindowryCoordinator: ObservableObject {
     var restoreDisplayTask: Task<Void, Never>?
 
     var isApplyingRecipe = false
-    var activatedTabIDs: Set<UUID> = []
     var notificationTask: Task<Void, Never>?
     var started = false
     private var cancellables: Set<AnyCancellable> = []
@@ -134,7 +147,6 @@ public final class WindowryCoordinator: ObservableObject {
 
         permissions.onAccessibilityChange = { [weak self] in self?.accessibilityDidChange() }
         permissions.onScreenRecordingChange = { [weak self] in
-            self?.tabBars?.clearPreview()
             self?.dockPreview?.permissionsDidChange()
             self?.switcher?.permissionsDidChange()
             self?.snapSuggestions?.screenRecordingChanged()
@@ -276,12 +288,9 @@ public final class WindowryCoordinator: ObservableObject {
             switcher = nil
             dockPreview?.stop()
             dockPreview = nil
-            tabBars?.hideAll()
             registry.stop()
             flowLayouts.removeAll()
             floatingWindows.removeAll()
-            snapGroups.removeAll()
-            syncedFrames.removeAll()
             recovery = DisplayRecovery()
             maximizedFrames.removeAll()
             maximizedFlowTiled.removeAll()
@@ -310,7 +319,6 @@ public final class WindowryCoordinator: ObservableObject {
 
     private func preferencesDidChange() {
         if !preferences.workspace.restoreDisplays { recovery = DisplayRecovery() }
-        if !preferences.workspace.tabPeek { tabBars?.clearPreview() }
         dismissSnapSuggestions()
         guard started else { return }
         exclusionEngine = WindowExclusionEngine(rules: preferences.exclusionRules)
@@ -338,14 +346,11 @@ public final class WindowryCoordinator: ObservableObject {
         reloadShortcuts()
         flowLayouts.removeAll()
         floatingWindows.removeAll()
-        snapGroups.removeAll()
-        syncedFrames.removeAll()
         recovery = DisplayRecovery()
         maximizedFrames.removeAll()
         maximizedFlowTiled.removeAll()
         lastFocusedFlowWindow = nil
         managedFlowWindowCount = 0
-        tabBars?.update([])
         if activeMode == .flow, permissions.accessibilityTrusted {
             lastFocusedFlowWindow = registry.focusedWindowID
             reconcileFlow(force: true)
@@ -370,13 +375,14 @@ public final class WindowryCoordinator: ObservableObject {
         case let .recipe(id):
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if let report = await applyLayoutRecipe(id: id, dryRun: false) {
+                do {
+                    let report = try await applyLayoutRecipe(id: id)
                     self.log
                         .notice(
                             "Recipe shortcut applied: moved=\(report.movedCount) missing=\(report.plan.missing.count) failed=\(report.failures.count) launched=\(report.launchedApps.count)"
                         )
-                } else {
-                    self.log.error("Recipe shortcut target no longer exists")
+                } catch {
+                    self.log.error("Recipe shortcut failed: \(error.localizedDescription, privacy: .private)")
                 }
             }
         }

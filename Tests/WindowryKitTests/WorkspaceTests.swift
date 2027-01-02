@@ -59,13 +59,6 @@ import WindowryKit
     #expect(Preferences(defaults: defaults).workspace == expected)
 }
 
-@Test func mergingSnapGroupsPreservesUniqueTabs() {
-    let a = UUID(), b = UUID(), c = UUID(), d = UUID()
-    let result = TabGroup.merging([b, c], with: [TabGroup(members: [a, b]), TabGroup(members: [c, d])], active: c)
-    #expect(result.members == [b, c, a, d])
-    #expect(result.active == c)
-}
-
 @MainActor @Test func switcherHonorsOpeningKeyAndStickySelection() async throws {
     for sticky in [true, false] {
         let tap = SwitcherEventTap()

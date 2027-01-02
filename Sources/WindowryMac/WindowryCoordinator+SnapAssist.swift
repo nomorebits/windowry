@@ -52,8 +52,7 @@ public extension WindowryCoordinator {
             NSSound.beep()
             return false
         }
-        let dragTarget = activeMode == .snap ? dragDisplay : nil
-        guard let display = dragTarget ?? Displays.display(containing: record.frame) else { return false }
+        guard let display = dragDisplay ?? Displays.display(containing: record.frame) else { return false }
 
         let target = SnapEngine.rect(for: preset, in: display, configuration: configuration(for: display, window: id))
         if preset.eighthIndex != nil {
@@ -61,10 +60,11 @@ public extension WindowryCoordinator {
         } else {
             guard place(target.cgRect, for: id) else { return false }
         }
-        if activeMode == .flow, var tree = flowLayouts[display.id], tree.contains(id) {
+        if activeMode == .flow {
             floatingWindows.insert(id)
-            tree.remove(id)
-            flowLayouts[display.id] = tree
+            for key in Array(flowLayouts.keys) where flowLayouts[key]?.contains(id) == true {
+                flowLayouts[key]?.remove(id)
+            }
             if lastFocusedFlowWindow == id { lastFocusedFlowWindow = nil }
             reconcileFlow(force: true)
         }
@@ -139,13 +139,13 @@ public extension WindowryCoordinator {
         let candidates = eligibleWindows(on: display, displays: displays)
             .filter { !$0.isMinimized }
             .sorted { lhs, rhs in
-                if abs(lhs.frame.minX - rhs.frame.minX) > 1 { return lhs.frame.minX < rhs.frame.minX }
+                if lhs.frame.minX != rhs.frame.minX { return lhs.frame.minX < rhs.frame.minX }
                 return lhs.frame.minY < rhs.frame.minY
             }
         guard !candidates.isEmpty else { return }
         let frames = SnapEngine.arrangeColumns(count: candidates.count, in: display, configuration: configuration(for: display))
         for (record, rect) in zip(candidates, frames) {
-            _ = place(rect.cgRect, for: record.id, synchronizeGroup: false)
+            _ = place(rect.cgRect, for: record.id)
         }
     }
 }

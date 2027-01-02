@@ -65,7 +65,9 @@ final class WindowRegistry {
     private var recentWindowIDs: [UUID] = []
     private var started = false
     /// Ignore our own move/resize notifications for a moment after writing a frame.
-    private var suppressMovementRefreshUntil = Date.distantPast
+    private var movementDeadlines: [UUID: ContinuousClock.Instant] = [:]
+    private var dirtyApps = Set<pid_t>()
+    private var needsFullRefresh = false
 
     var isRunning: Bool { started }
 
@@ -99,6 +101,9 @@ final class WindowRegistry {
         windows = []
         focusedWindowID = nil
         recentWindowIDs.removeAll()
+        movementDeadlines.removeAll()
+        dirtyApps.removeAll()
+        needsFullRefresh = false
         if hadWindows { onChange?() }
     }
 
@@ -139,15 +144,16 @@ final class WindowRegistry {
 
     // MARK: - Refresh
 
-    private func scheduleRefresh(after nanoseconds: UInt64 = 60_000_000) {
+    private func scheduleRefresh(after nanoseconds: UInt64 = 60_000_000, pid: pid_t? = nil) {
+        if let pid { dirtyApps.insert(pid) } else { needsFullRefresh = true }
         pendingRefresh?.cancel()
         pendingRefresh = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: nanoseconds)
             while !Task.isCancelled, self?.deferAutomaticRefresh?() == true {
                 try? await Task.sleep(for: .milliseconds(80))
             }
-            guard !Task.isCancelled else { return }
-            self?.refresh()
+            guard !Task.isCancelled, let self else { return }
+            refresh(only: needsFullRefresh ? nil : dirtyApps)
         }
     }
 
@@ -155,16 +161,27 @@ final class WindowRegistry {
         guard started else { return }
         if name == kAXWindowCreatedNotification { createdElements.append(element) }
         let isMovement = name == kAXWindowMovedNotification || name == kAXWindowResizedNotification
-        if isMovement, Date() < suppressMovementRefreshUntil {
+        if isMovement, !movementDeadlines.isEmpty,
+           let record = windows.first(where: { CFEqual($0.element, element) }),
+           let deadline = movementDeadlines[record.id], deadline > .now
+        {
             return
         }
         log.debug("AX notification \(name, privacy: .public)")
         // Manual moves/resizes get a slightly longer debounce so dragging stays smooth and the border follows.
-        scheduleRefresh(after: isMovement ? 45_000_000 : 60_000_000)
+        var pid: pid_t = 0
+        let scoped = AXUIElementGetPid(element, &pid) == .success && pid > 0
+        scheduleRefresh(after: isMovement ? 45_000_000 : 60_000_000, pid: scoped ? pid : nil)
     }
 
     /// Enumerates all standard windows of regular apps and publishes a new snapshot if anything changed.
-    func refresh() {
+    func refresh() { refresh(only: nil) }
+
+    /// Workspace changes always trigger a full pass. AX notifications coalesce by process.
+    private func refresh(only changedApps: Set<pid_t>?) {
+        dirtyApps.removeAll()
+        needsFullRefresh = false
+        movementDeadlines = movementDeadlines.filter { $0.value > .now }
         guard started else { return }
         pendingRefresh?.cancel()
         pendingRefresh = nil
@@ -193,45 +210,37 @@ final class WindowRegistry {
         let previousByApp = Dictionary(grouping: windows, by: \.pid)
         for app in running {
             let pid = app.processIdentifier
+            if let changedApps, !changedApps.contains(pid), observers[pid] != nil {
+                let previous = previousByApp[pid] ?? []
+                fresh.append(contentsOf: previous.map { Fresh(record: $0, isFocused: $0.id == focusedWindowID) })
+                continue
+            }
             installObserverIfNeeded(for: pid)
             let appElement = AXUIElementCreateApplication(pid)
             AXUI.setMessagingTimeout(for: appElement, seconds: 0.25)
             let bundleID = app.bundleIdentifier ?? "pid:\(pid)"
             let appName = app.localizedName ?? bundleID
 
-            for element in AXUI.windows(of: appElement) {
+            guard let elements = AXUI.windowsIfResponsive(of: appElement) else {
+                // A timeout is not evidence that an app closed its windows.
+                fresh.append(contentsOf: (previousByApp[pid] ?? []).map { Fresh(record: $0, isFocused: $0.id == focusedWindowID) })
+                continue
+            }
+            for element in elements {
                 // These notifications are only delivered for observers registered on the window element itself.
                 AXUI.setMessagingTimeout(for: element)
                 let existingID = previousByApp[pid]?.first { CFEqual($0.element, element) }?.id
                 if existingID == nil { observeWindowElement(element, pid: pid) }
-                guard let role = AXUI.string(element, kAXRoleAttribute), role == kAXWindowRole else { continue }
-                let subrole = AXUI.string(element, kAXSubroleAttribute) ?? ""
-                let minimized = AXUI.bool(element, kAXMinimizedAttribute)
-                // Some apps (TextEdit, for example) re-tag a minimized standard window as AXDialog.
-                // Keep those in the catalogue so the switcher and Dock previews can show them.
-                let isWindow = subrole == kAXStandardWindowSubrole || subrole.isEmpty || (minimized && subrole == "AXDialog")
-                guard isWindow else { continue }
-                // Full-screen windows live on their own Space; leave them alone instead of fighting macOS.
-                guard !AXUI.bool(element, "AXFullScreen") else { continue }
-                let rawFrame = AXUI.frame(of: element)
-                if !minimized {
-                    guard let frame = rawFrame, frame.width >= 120, frame.height >= 80 else { continue }
-                }
-                // Minimized windows often report no AX frame while in the Dock. Keep them in the
-                // catalogue with a zero frame: the Window Switcher and Dock Preview list them, while
-                // Auto Flow and snap actions already filter minimized records out.
-                let frame = rawFrame ?? .zero
-                let title = AXUI.string(element, kAXTitleAttribute) ?? ""
-                let focused = AXUI.bool(element, kAXFocusedAttribute)
+                guard let snapshot = WindowSnapshot.read(element) else { continue }
                 let record = WindowRecord(id: existingID ?? UUID(), pid: pid, bundleIdentifier: bundleID,
-                                          appName: appName, title: title, frame: frame,
-                                          isMinimized: minimized, element: element)
-                if existingID == nil, !minimized,
+                                          appName: appName, title: snapshot.title, frame: snapshot.frame,
+                                          isMinimized: snapshot.minimized, element: element)
+                if existingID == nil, !snapshot.minimized,
                    launching[pid] != nil || createdElements.contains(where: { CFEqual($0, element) })
                 {
                     created.append(record)
                 }
-                fresh.append(Fresh(record: record, isFocused: focused))
+                fresh.append(Fresh(record: record, isFocused: snapshot.focused))
             }
         }
 
@@ -436,7 +445,7 @@ final class WindowRegistry {
         guard let index = windows.firstIndex(where: { $0.id == id }),
               AXUI.setPosition(point, of: windows[index].element) else { return false }
         windows[index].frame.origin = point
-        suppressMovementRefreshUntil = Date().addingTimeInterval(0.28)
+        movementDeadlines[id] = .now.advanced(by: .milliseconds(280))
         return true
     }
 
@@ -448,7 +457,7 @@ final class WindowRegistry {
         if success {
             windows[index].frame = frame
             // Suppress the AX moved/resized echoes caused by this write (and the animation that follows it).
-            suppressMovementRefreshUntil = Date().addingTimeInterval(0.28)
+            movementDeadlines[id] = .now.advanced(by: .milliseconds(280))
         }
         return success
     }
@@ -461,19 +470,14 @@ final class WindowRegistry {
     }
 
     @discardableResult
-    func focus(_ id: UUID, switchingTab: Bool = false) -> Bool {
+    func focus(_ id: UUID) -> Bool {
         guard let index = windows.firstIndex(where: { $0.id == id }) else { return false }
         let record = windows[index]
         if record.isMinimized {
             _ = AXUI.setMinimized(false, of: record.element)
             windows[index].isMinimized = false
         }
-        // Only a same-process tab switch can skip application activation. Confirm
-        // the cached focus still belongs to the foreground app before skipping it.
-        let sameAppTab = switchingTab && focusedWindowID.flatMap { window($0)?.pid } == record.pid
-        if let app = NSRunningApplication(processIdentifier: record.pid), !sameAppTab || !app.isActive {
-            app.activate()
-        }
+        NSRunningApplication(processIdentifier: record.pid)?.activate()
         let success = AXUI.focus(record.element)
         focusedWindowID = id
         noteFocused(id)

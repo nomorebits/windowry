@@ -32,6 +32,7 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
 
     private var panel: SwitcherPanel?
     private var windowIcons: [UUID: NSImage] = [:]
+    private var lastPreviewWidth: Int?
     private var thumbnailsTask: Task<Void, Never>?
     private var active = false
     private var previousFocusedID: UUID?
@@ -115,6 +116,11 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
 
         previousFocusedID = registry.focusedWindowID
         let style = preferences.switcherStyle
+        let manual = preferences.workspace.adaptivePreviews ? nil : preferences.workspace.previewWidth
+        if model.style != style || lastPreviewWidth != manual {
+            thumbnailService.pruneCache(keeping: [], screenRecording: false)
+        }
+        lastPreviewWidth = manual
         let cached = thumbnailService.cachedThumbnails(for: scoped)
         let visibility = style == .horizontal && coordinator.permissions.screenRecordingTrusted
             ? thumbnailService.beginVisibilityCheck(for: scoped, cached: cached) : nil
@@ -155,7 +161,12 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
         let pixels = model.style == .horizontal
             ? CGSize(width: ceil(model.thumbnailWidth * backingScale), height: ceil(model.thumbnailHeight * backingScale))
             : nil
+        // Open with the selected window and its visible neighbours first, including reverse cycling.
         var ordered = records
+        if let selected = model.selectedItem, let index = records.firstIndex(where: { $0.id == selected.id }) {
+            let first = firstVisibleIndex(index: index, count: records.count)
+            if first > 0 { ordered = Array(records[first...]) + Array(records[..<first]) }
+        }
         if let selected = model.selectedItem, let index = ordered.firstIndex(where: { $0.id == selected.id }) {
             ordered.swapAt(0, index)
         }
@@ -173,6 +184,13 @@ final class WindowSwitcherController: NSObject, ObservableObject, NSWindowDelega
                 }
             }
         }
+    }
+
+    private func firstVisibleIndex(index: Int, count: Int) -> Int {
+        let columns = model.style == .horizontal ? model.gridColumns : 1
+        let height = model.style == .horizontal ? model.tileHeight + UISpace.row : model.rowHeight + UISpace.tight
+        let capacity = max(1, Int(model.preferredSize.height / height)) * columns
+        return index < capacity ? 0 : max(0, min(index / columns * columns, count - capacity))
     }
 
     private func configureInteractions() {

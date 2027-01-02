@@ -65,6 +65,13 @@ enum AXUI {
         (copyAttribute(appElement, kAXWindowsAttribute) as? [AXUIElement]) ?? []
     }
 
+    static func windowsIfResponsive(of appElement: AXUIElement) -> [AXUIElement]? {
+        var raw: CFTypeRef?
+        let result = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &raw)
+        if result == .cannotComplete { return nil }
+        return raw as? [AXUIElement] ?? []
+    }
+
     /// A short messaging timeout keeps one unresponsive app from stalling the whole registry.
     static func setMessagingTimeout(for appElement: AXUIElement, seconds: Float = 0.25) {
         AXUIElementSetMessagingTimeout(appElement, seconds)

@@ -40,17 +40,17 @@ struct DockSettingsView: View {
                                     + "Maximize / Restore, Enter Full Screen, Hide App and Quit App."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                             Text("Esc or a click elsewhere dismisses the preview.")
                                 .font(WindowryDesign.detail)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsDetail)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Text("Hover a Dock icon to see its windows.")
                         .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
                 Spacer(minLength: 0)
                 Toggle("Dock hover previews", isOn: $preferences.dockPreviewEnabled)
@@ -72,7 +72,7 @@ struct DockSettingsView: View {
                 HStack(spacing: UISpace.related) {
                     Label("Optional live thumbnails are off — showing app icons and titles.", systemImage: "photo.on.rectangle")
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: UISpace.related)
                     Button("Enable…") { permissions.requestScreenRecording() }
@@ -115,7 +115,7 @@ struct DockSettingsView: View {
                             + "right-click menu is never intercepted."
                     )
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -130,7 +130,7 @@ struct DockSettingsView: View {
             }
             Text(preferences.dockClickAction.summary)
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

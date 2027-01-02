@@ -69,6 +69,11 @@ public struct WorkspaceOptions: Codable, Equatable {
     public var switchKey = SwitchKey.command
     public var appKey = SwitchKey.command
     public var sticky = false
+
+    public var switcherShortcuts: String {
+        "\(switchKey.rawValue) + Tab cycles through all windows. \(appKey.rawValue) + ` cycles through the current app’s windows."
+    }
+
     public var previewWidth = 164
     // Older settings have no mode flag. Preserve widths customized before adaptive sizing.
     private var adaptivePreviewOverride: Bool?
@@ -113,13 +118,5 @@ struct DisplayRecovery {
     mutating func acknowledge(_ id: UUID) {
         detached[id] = nil
         current[id] = nil
-    }
-}
-
-extension TabGroup {
-    static func merging(_ requested: [UUID], with groups: [TabGroup], active: UUID?) -> TabGroup {
-        var seen = Set<UUID>()
-        let members = (requested + groups.flatMap(\.members)).filter { seen.insert($0).inserted }
-        return TabGroup(members: members, active: active)
     }
 }

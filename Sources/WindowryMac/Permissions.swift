@@ -19,6 +19,8 @@ public final class PermissionsManager: ObservableObject {
     @Published public private(set) var accessibilityTrusted: Bool
     @Published public private(set) var screenRecordingTrusted: Bool
 
+    @Published public private(set) var resettingAccessibility = false
+    @Published public private(set) var accessibilityIssue: String?
     @Published public private(set) var checkingScreenRecording = false
     @Published public private(set) var screenRecordingIssue: String?
 
@@ -75,6 +77,7 @@ public final class PermissionsManager: ObservableObject {
         if screen, screenRecordingIssue != nil { screenRecordingIssue = nil }
         let changedAccess = accessibility != accessibilityTrusted
         let changedScreen = screen != screenRecordingTrusted
+        if accessibility { accessibilityIssue = nil }
         if changedAccess { accessibilityTrusted = accessibility }
         if changedScreen { screenRecordingTrusted = screen }
         if changedAccess { onAccessibilityChange?() }
@@ -214,12 +217,20 @@ public final class PermissionsManager: ObservableObject {
     /// Resets a stale grant and immediately asks macOS to add Windowry back to the list.
     public func resetAndRequestAccessibility() {
         refresh()
-        guard !accessibilityTrusted else { return }
-        Task { [weak self] in
-            _ = await self?.resetAccessibilityPermission()
+        guard !accessibilityTrusted, !resettingAccessibility else { return }
+        resettingAccessibility = true
+        accessibilityIssue = nil
+        Task {
+            defer { resettingAccessibility = false }
+            guard await resetAccessibilityPermission() else {
+                if !accessibilityTrusted {
+                    accessibilityIssue = "Reset failed. Remove Windowry from Accessibility in System Settings and request access again."
+                }
+                return
+            }
             // Give tccd a moment to drop its cached requirement before prompting again.
             try? await Task.sleep(nanoseconds: 200_000_000)
-            self?.requestAccessibility()
+            requestAccessibility()
         }
     }
 }

@@ -23,6 +23,7 @@ final class WindowThumbnailService {
         let capturedAt = ContinuousClock.now
         let signature: WindowPerceptionSignature
         let image: NSImage
+        let windowID: CGWindowID
     }
 
     /// Reuse capture targets separately from pixels. Never extend thumbnail freshness.
@@ -119,14 +120,15 @@ final class WindowThumbnailService {
         guard !jobs.isEmpty else { return results }
 
         let byID = Dictionary(uniqueKeysWithValues: missing.map { ($0.id, $0) })
+        let sourceIDs = Dictionary(uniqueKeysWithValues: jobs.map { ($0.0, $0.1.windowID) })
         func receive(_ id: UUID, _ image: NSImage?) {
             guard !Task.isCancelled, permissions.screenRecordingTrusted else { return }
-            guard let image, let record = byID[id] else {
+            guard let image, let record = byID[id], let windowID = sourceIDs[id] else {
                 targetsByID[id] = nil
                 return
             }
             results[id] = image
-            cache[id] = Cached(signature: signature(for: record), image: image)
+            cache[id] = Cached(signature: signature(for: record), image: image, windowID: windowID)
             // Publish each preview as it arrives, even when another capture is slow.
             onBatch?([id: image])
         }
@@ -188,6 +190,8 @@ final class WindowThumbnailService {
         UUID,
         SCWindow
     )] {
+        let requested = Set(records.map(\.id))
+        let reserved = Set(cache.compactMap { requested.contains($0.key) ? nil : $0.value.windowID })
         if reuse, let visibility {
             let owners = await visibility.value
             try Task.checkCancellation()
@@ -197,7 +201,8 @@ final class WindowThumbnailService {
                       owners[target.window.windowID] == record.pid else { return nil }
                 return (record.id, target.window)
             }
-            if jobs.count == records.count { return jobs }
+            let reused = Set(jobs.map(\.1.windowID))
+            if jobs.count == records.count, reused.count == jobs.count, reused.isDisjoint(with: reserved) { return jobs }
         }
 
         let shareable = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -206,8 +211,15 @@ final class WindowThumbnailService {
         let windowsByPID = Dictionary(grouping: shareable.windows.filter { $0.windowLayer == 0 }) {
             $0.owningApplication?.processID
         }
-        return records.compactMap { record in
-            guard let windows = windowsByPID[record.pid], let match = Self.match(record, among: windows) else { return nil }
+        let pairs = records.compactMap { record -> (WindowRegistry.WindowRecord, SCWindow)? in
+            guard let windows = windowsByPID[record.pid],
+                  let index = Self.match(title: record.title, frame: record.frame, candidates: windows.map { ($0.title ?? "", $0.frame) }),
+                  !reserved.contains(windows[index].windowID) else { return nil }
+            return (record, windows[index])
+        }
+        let claims = Dictionary(grouping: pairs, by: { $0.1.windowID })
+        return pairs.compactMap { record, match in
+            guard claims[match.windowID]?.count == 1 else { return nil }
             if reuse {
                 targetsByID[record.id] = Target(window: match, filter: SCContentFilter(desktopIndependentWindow: match),
                                                 signature: signature(for: record), frame: record.frame)
@@ -228,26 +240,28 @@ final class WindowThumbnailService {
         return owners
     }
 
-    /// ScreenCaptureKit windows are matched to Accessibility windows by owning pid, title and size
-    /// (multiple untitled windows are disambiguated by closest size).
-    private static func match(_ record: WindowRegistry.WindowRecord, among candidates: [SCWindow]) -> SCWindow? {
-        guard !candidates.isEmpty else { return nil }
-        let title = record.title
-        if let sameFrame = candidates.first(where: {
-            ($0.title ?? "") == title && Rect($0.frame).isApproximatelyEqual(to: Rect(record.frame))
-        }) { return sameFrame }
-        let sizeDistance: (SCWindow) -> Double = { window in
-            abs(Double(window.frame.width) - Double(record.frame.width)) + abs(Double(window.frame.height) - Double(record.frame.height))
+    /// Prefer title and geometry together. Never guess between equally plausible documents.
+    static func match(title: String, frame: CGRect, candidates: [(String, CGRect)]) -> Int? {
+        var best: Int?
+        var bestScore = Int.max
+        for (index, candidate) in candidates.enumerated() {
+            let (name, bounds) = candidate
+            let sameFrame = Rect(bounds).isApproximatelyEqual(to: Rect(frame))
+            let score: Int
+            if name == title, sameFrame {
+                score = 0
+            } else if name == title, !title.isEmpty {
+                score = 1
+            } else if name.isEmpty || title.isEmpty || candidates.count == 1, sameFrame {
+                score = 2
+            } else {
+                continue
+            }
+            if score < bestScore {
+                best = index
+                bestScore = score
+            } else if score == bestScore { best = nil }
         }
-        if let exact = candidates.filter({ ($0.title ?? "") == title && sizeDistance($0) <= 4 }).min(by: { sizeDistance($0) < sizeDistance($1) }) {
-            return exact
-        }
-        if !title.isEmpty, let titleMatch = candidates.filter({ ($0.title ?? "") == title }).min(by: { sizeDistance($0) < sizeDistance($1) }) {
-            return titleMatch
-        }
-        if let closest = candidates.min(by: { sizeDistance($0) < sizeDistance($1) }), sizeDistance(closest) <= 80 {
-            return closest
-        }
-        return nil
+        return best
     }
 }

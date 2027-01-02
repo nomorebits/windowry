@@ -64,13 +64,13 @@ final class DragSnapController {
             windowMoved = false
             hoverFrame = nil
             preview.hide()
-            coordinator?.userDragStateChanged(isDown: true)
 
         case .leftMouseDragged:
             guard buttonDown, preferences.mode != .off, preferences.dragToEdgeSnapEnabled || preferences.windowBoundary != .free,
                   let coordinator else { return }
 
             if candidateID == nil {
+                coordinator.userDragStateChanged(isDown: true)
                 guard let focused = coordinator.focusedWindowIDForInput, !coordinator.isExcludedForLayout(focused) else { return }
                 candidateID = focused
                 let frame = coordinator.liveFrameForWindow(focused) ?? coordinator.frameForWindow(focused)

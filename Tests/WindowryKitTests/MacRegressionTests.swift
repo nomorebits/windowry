@@ -300,39 +300,6 @@ private func placement() -> Placement {
     #expect(wide.width == 3 * model.size.cardWidth + 2 * UISpace.related + 2 * UISpace.row)
 }
 
-@MainActor @Test func tabStripRespectsPaneAndUsesRenderedInsets() {
-    let model = TabBarModel(key: "tabs")
-    let items = (0 ..< 3).map { TabBarModel.Item(id: UUID(), title: "Test \($0)", appName: "Editor", icon: NSImage(), width: 120) }
-    model.update(items: items, active: items.last?.id, availableWidth: 248)
-    #expect(model.panelWidth == 248)
-    #expect(model.needsScrolling)
-    #expect(model.activeID == items.last?.id)
-    model.update(items: items, active: items.last?.id, availableWidth: 600)
-    #expect(model.panelWidth == 360 + 2 * UISpace.tight + 2 * UISpace.related)
-    #expect(!model.needsScrolling)
-    model.update(items: items, active: items.last?.id, availableWidth: model.preferredWidth - 1)
-    #expect(model.needsScrolling)
-    model.update(items: items, active: items.last?.id, availableWidth: model.preferredWidth)
-    #expect(!model.needsScrolling)
-}
-
-@MainActor @Test func tabStripOnlyPublishesChangedState() {
-    let model = TabBarModel(key: "selection")
-    let items = (0 ..< 2).map { TabBarModel.Item(id: UUID(), title: "Doc \($0)", appName: "Editor", icon: NSImage(), width: 120) }
-    model.update(items: items, active: items[0].id)
-    var changes = 0
-    let subscription = model.objectWillChange.sink { changes += 1 }
-    defer { subscription.cancel() }
-    model.update(items: items, active: items[0].id)
-    #expect(changes == 0)
-    model.update(items: items, active: items[1].id)
-    #expect(changes == 1)
-    #expect(model.activeID == items[1].id)
-    model.update(items: items.reversed(), active: items[1].id)
-    #expect(changes == 2)
-    #expect(model.items.first?.id == items[1].id)
-}
-
 @Test func switcherCapturesOnlyDisplayedPixels() {
     let target = CGSize(width: 400, height: 244)
     let portrait = CGSize(width: 500, height: 1000)
@@ -395,27 +362,7 @@ private func placement() -> Placement {
     }
 }
 
-@MainActor @Test func fastTabSelectionRequiresMatchingStrip() {
-    let model = TabBarModel(key: "test")
-    let items = (0 ..< 3).map { TabBarModel.Item(id: UUID(), title: "Doc \($0)", appName: "Editor", icon: NSImage(), width: 120) }
-    let ids = items.map(\.id)
-    model.update(items: items, active: ids[0], availableWidth: 180)
-    var changes = 0
-    let subscription = model.objectWillChange.sink { changes += 1 }
-    defer { subscription.cancel() }
-    #expect(!model.select(ids[1], members: ids.reversed()))
-    #expect(!model.select(UUID(), members: ids))
-    #expect(!model.select(ids[1], members: Array(ids.prefix(2))))
-    #expect(model.activeID == ids[0])
-    #expect(model.select(ids[2], members: ids))
-    #expect(model.select(ids[2], members: ids))
-    #expect(changes == 1)
-    #expect(model.activeID == ids[2])
-    #expect(model.panelWidth == 180)
-    #expect(model.needsScrolling)
-}
-
-@MainActor @Test func tabAccessCheckDetectsRevocationWithoutCheckingCapture() {
+@MainActor @Test func accessCheckDetectsRevocationWithoutCheckingCapture() {
     var allowed = true
     var captures = 0
     let permissions = PermissionsManager(checkAccessibility: { allowed }, checkScreenRecording: { captures += 1; return true })

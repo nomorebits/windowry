@@ -160,7 +160,7 @@ struct SettingsView: View {
                         .font(WindowryDesign.brand)
                     Text("Version \(WindowryBuild.version)")
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
                 Spacer(minLength: 0)
             }
@@ -243,7 +243,7 @@ struct SettingsView: View {
                 .accessibilityAddTraits(.isHeader)
             Text(navigation.selectedSection.subtitle)
                 .font(WindowryDesign.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

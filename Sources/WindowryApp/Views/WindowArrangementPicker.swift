@@ -30,7 +30,7 @@ struct WindowArrangementPicker: View {
                 Button { showsHelp = true } label: {
                     Image(systemName: "info.circle")
                         .font(WindowryDesign.symbol)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .frame(width: WindowryDesign.target, height: WindowryDesign.target)
                         .contentShape(Rectangle())
                 }
@@ -52,7 +52,7 @@ struct WindowArrangementPicker: View {
             .accessibilityHint(appliesOnFinish ? "Applied when you finish setup." : "Changes apply immediately.")
             Text(selection.summary)
                 .font(WindowryDesign.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -66,7 +66,7 @@ struct WindowArrangementPicker: View {
                     Text(mode.title).font(WindowryDesign.heading)
                     Text(mode.summary)
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -74,7 +74,7 @@ struct WindowArrangementPicker: View {
                 ? "Choosing an option doesn’t move any windows. Your selection is applied only when you finish setup."
                 : "Changes apply immediately.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(UISpace.group)
@@ -105,7 +105,7 @@ struct EighthSnapPicker: View {
         if !unavailable.isEmpty {
             Label("Unavailable slots are below your minimum size or this window cannot resize.", systemImage: "info.circle")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: 316, alignment: .leading)
         }

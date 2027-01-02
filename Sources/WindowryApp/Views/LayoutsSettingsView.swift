@@ -47,7 +47,7 @@ struct LayoutsSettingsView: View {
             HStack(alignment: .top, spacing: UISpace.related) {
                 Text("Save the current visible window arrangement as a local JSON recipe, then restore it when you need it.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 SettingsInfoButton(label: "About Layout Recipes", help: "How saving, applying and storing layouts works") {
@@ -57,18 +57,18 @@ struct LayoutsSettingsView: View {
                             + "moves matching windows. If you enable Open missing apps, Windowry can launch apps or ask running apps to reopen a window."
                     )
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                     Text("In Auto Flow, recipe windows become floating so the tiling engine doesn’t undo them.")
                         .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(
                         "Layouts live in ~/Library/Application Support/Windowry/Layouts — one readable file each. "
                             + "From Terminal, `windowry layout apply <name> --dry-run` previews every move."
                     )
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -76,7 +76,7 @@ struct LayoutsSettingsView: View {
             if coordinator.layoutRecipes.isEmpty {
                 Text("No saved layouts yet. Arrange your windows, name this one below and save.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Divider()
@@ -134,7 +134,7 @@ struct LayoutsSettingsView: View {
             if let message = layouts.layoutMessage {
                 Text(message)
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -198,7 +198,7 @@ struct LayoutsSettingsView: View {
                         .font(WindowryDesign.heading)
                     Text("\(countText) · \(displayText) · updated \(updatedText)" + (recipe.launchMissingApps ? " · opens missing apps" : ""))
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
                 Spacer(minLength: UISpace.related)
                 Button("Preview…") { previewRecipeFromSettings(recipe) }
@@ -263,10 +263,10 @@ struct LayoutsSettingsView: View {
         layouts.layoutOperationRunning = true
         Task { @MainActor in
             defer { layouts.layoutOperationRunning = false }
-            if let report = await coordinator.applyLayoutRecipe(id: recipe.id, dryRun: true) {
+            do {
+                let report = try await coordinator.applyLayoutRecipe(id: recipe.id, dryRun: true)
                 layouts.recipePreview = RecipePreview(id: recipe.id, report: report)
-            } else {
-                layouts.layoutMessage = "The layout couldn’t be previewed."
+            } catch { layouts.layoutMessage = error.localizedDescription
             }
         }
     }
@@ -276,12 +276,12 @@ struct LayoutsSettingsView: View {
         layouts.layoutOperationRunning = true
         Task { @MainActor in
             defer { layouts.layoutOperationRunning = false }
-            if let result = await coordinator.applyLayoutRecipe(id: preview.id) {
-                let details = result.failures + result.adjustments
+            do {
+                let result = try await coordinator.applyLayoutRecipe(id: preview.id)
+                let details = result.failures + result.adjustments + result.launchedApps.map(\.summary)
                 layouts.layoutMessage = (["Moved \(result.movedCount) · Missing \(result.plan.missing.count)"] + details)
                     .joined(separator: "\n")
-            } else {
-                layouts.layoutMessage = "The layout couldn’t be applied."
+            } catch { layouts.layoutMessage = error.localizedDescription
             }
         }
     }

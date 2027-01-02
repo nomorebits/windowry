@@ -45,7 +45,7 @@ struct GeneralSettingsView: View {
                     Text("Launch Windowry at login").font(WindowryDesign.heading)
                     Text("Start quietly in the menu bar when you log in · \(launchAtLogin.status.title)")
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
                 Spacer(minLength: 0)
                 Toggle("Launch Windowry at login", isOn: Binding(
@@ -86,7 +86,7 @@ struct GeneralSettingsView: View {
                 HStack(spacing: UISpace.related) {
                     Text(Bundle.main.bundleURL.path)
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .help(Bundle.main.bundleURL.path)
@@ -117,14 +117,14 @@ struct GeneralSettingsView: View {
                                     + "Everything happens locally on your Mac."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                             Text(
                                 "If System Settings already shows Windowry enabled after an update, the grant may belong to an older build. "
                                     + "Reset Permission removes the stale record so macOS can prompt again."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -140,21 +140,21 @@ struct GeneralSettingsView: View {
             }
             Text("Used to read window geometry and to move, resize and focus windows locally.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             if !permissions.accessibilityTrusted {
                 Text(
                     "Already enabled? Quit and reopen this copy. If access is still unavailable after an update, remove the old entry and add this app again."
                 )
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             }
             ActionRow {
                 Button("Open System Settings") { permissions.openAccessibilitySettings() }
                 Button("Refresh") { permissions.refresh() }.accessibilityLabel("Refresh Accessibility status")
                 if !permissions.accessibilityTrusted {
-                    Button("Reset Permission…") { permissions.resetAndRequestAccessibility() }
+                    ResetAccessibilityButton(permissions: permissions)
                 }
             }
             .controlSize(.small)
@@ -178,20 +178,20 @@ struct GeneralSettingsView: View {
                                     + "Thumbnails stay in memory and are never saved or uploaded."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                             Text(
                                 "Windowry remains fully usable without this permission: cards fall back to app icons and titles. "
                                     + "If macOS asks, quit and reopen Windowry after granting."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                     Text(permissions.screenRecordingTrusted ? "Granted" : "Unavailable to this copy — optional")
                         .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
                 Spacer(minLength: 0)
                 if !permissions.screenRecordingTrusted {
@@ -206,7 +206,7 @@ struct GeneralSettingsView: View {
                 .screenRecordingIssue ??
                 "Check Access asks macOS for permission to show previews. It checks for available windows without taking a screenshot.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             ActionRow {
                 Button("Open Screen Recording Settings") { permissions.openScreenRecordingSettings() }
@@ -224,6 +224,28 @@ struct GeneralSettingsView: View {
             } message: {
                 Text("Use this if macOS shows access is on but previews still don’t work after reopening Windowry. "
                     + "This clears only Windowry’s Screen Recording permission and asks again. Accessibility stays unchanged.")
+            }
+        }
+    }
+}
+
+struct ResetAccessibilityButton: View {
+    @ObservedObject var permissions: PermissionsManager
+    @State private var showResetAccessibility = false
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Button("Reset Permission…") { showResetAccessibility = true }
+                .accessibilityLabel("Reset Accessibility permission")
+                .alert("Reset Accessibility permission?", isPresented: $showResetAccessibility) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Reset and Request Access", role: .destructive) { permissions.resetAndRequestAccessibility() }
+                } message: {
+                    Text("This clears Windowry’s Accessibility entry and requests access again. Screen Recording stays unchanged.")
+                }
+                .disabled(permissions.resettingAccessibility)
+            if let issue = permissions.accessibilityIssue {
+                Text(issue).font(WindowryDesign.detail).foregroundStyle(Color.settingsDetail)
             }
         }
     }

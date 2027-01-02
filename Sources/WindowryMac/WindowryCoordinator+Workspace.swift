@@ -12,17 +12,6 @@ import WindowryKit
 extension WindowryCoordinator {
     // MARK: - Registry events & Auto Flow reconciliation
 
-    private func activateTabIfMember(_ window: UUID) -> Bool {
-        for id in Array(flowLayouts.keys) {
-            guard var tree = flowLayouts[id], let group = tree.tabGroup(containing: window), group.active != window else { continue }
-            _ = tree.setActiveTab(window)
-            flowLayouts[id] = tree
-            activatedTabIDs.insert(window)
-            return true
-        }
-        return false
-    }
-
     func notifyWorkspace() {
         guard notificationTask == nil else { return }
         notificationTask = Task { @MainActor [weak self] in
@@ -44,16 +33,11 @@ extension WindowryCoordinator {
         if let focused = registry.focusedWindowID,
            flowLayouts.values.contains(where: { $0.contains(focused) })
         {
-            if activateTabIfMember(focused) {
-                log.notice("Flow: focused window is an inactive tab; activated its tab")
-            }
             lastFocusedFlowWindow = focused
         }
         if activeMode == .flow {
             reconcileFlow(force: false)
         } else {
-            syncTabs()
-            updateTabBars()
             rememberFrames()
         }
         let liveIDs = Set(registry.windows.map(\.id))
@@ -137,10 +121,12 @@ extension WindowryCoordinator {
 
     /// While the user holds the mouse button, Auto Flow pauses reconciliation so dragging is never fought.
     func userDragStateChanged(isDown: Bool) {
+        guard isUserDraggingWindow != isDown else { return }
         isUserDraggingWindow = isDown
         guard !isDown else { return }
-        syncTabs()
-        updateTabBars()
+        if activeMode == .snap, reconnectTask == nil, !recovery.detached.isEmpty {
+            refreshDisplays()
+        }
         rememberFrames()
         if activeMode == .flow, permissions.accessibilityTrusted {
             reconcileFlow(force: false)
@@ -184,7 +170,7 @@ extension WindowryCoordinator {
 
             if tree.isEmpty, !newcomers.isEmpty {
                 let ordered = newcomers.sorted { lhs, rhs in
-                    if abs(lhs.frame.minX - rhs.frame.minX) > 1 {
+                    if lhs.frame.minX != rhs.frame.minX {
                         return lhs.frame.minX < rhs.frame.minX
                     }
                     return lhs.frame.minY < rhs.frame.minY
@@ -217,14 +203,13 @@ extension WindowryCoordinator {
                         total += 1
                         if applyFlowFrame(to: member, rect: slot.frame, force: force) { written += 1 }
                     }
-                    if let active = group.active, force || added > 0 || removed > 0 || activatedTabIDs.contains(active) {
+                    if let active = group.active, force || added > 0 || removed > 0 {
                         _ = registry.raise(active)
                     }
                 }
             }
         }
 
-        activatedTabIDs.removeAll()
         if let last = lastFocusedFlowWindow, !flowLayouts.values.contains(where: { $0.contains(last) }) {
             lastFocusedFlowWindow = nil
         }
@@ -234,7 +219,6 @@ extension WindowryCoordinator {
         if force || written > 0 || added > 0 || removed > 0 {
             log.notice("Flow reconcile: managed=\(total) written=\(written) added=\(added) removed=\(removed) forced=\(force)")
         }
-        updateTabBars()
     }
 
     private func applyFlowFrame(to id: UUID, rect: Rect, force: Bool) -> Bool {
@@ -244,38 +228,6 @@ extension WindowryCoordinator {
             return place(rect.cgRect, for: id, flow: true)
         }
         return false
-    }
-
-    func updateTabBars() {
-        if activeMode == .snap, permissions.accessibilityTrusted {
-            tabBars?.update(tabGroupSnapshots().filter { $0.group.active == registry.focusedWindowID }.map { TabBarOverlayInfo(
-                key: $0.key,
-                frame: $0.frame,
-                group: $0.group
-            ) })
-            return
-        }
-        guard activeMode == .flow, permissions.accessibilityTrusted, let tabBars else {
-            tabBars?.update([])
-            return
-        }
-        let displays = Displays.current()
-
-        var infos: [TabBarOverlayInfo] = []
-        for display in displays {
-            let config = configuration(for: display)
-            guard let tree = flowLayouts[display.id] else { continue }
-            let area = SnapEngine.availableRect(for: display, configuration: config)
-            let slots = tree.slots(in: area, innerGap: config.innerGap,
-                                   minimumWidth: config.minimumWidth, minimumHeight: config.minimumHeight)
-            for slot in slots {
-                if case let .tabs(group) = slot.content, group.members.count >= 2 {
-                    let key = group.members.map(\.uuidString).sorted().joined(separator: "|")
-                    infos.append(TabBarOverlayInfo(key: key, frame: slot.frame, group: group))
-                }
-            }
-        }
-        tabBars.update(infos)
     }
 
     func locate(_ window: UUID, in displays: [DisplayInfo]) -> (display: DisplayInfo, tree: LayoutTree)? {

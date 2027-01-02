@@ -21,17 +21,6 @@ import WindowryKit
 /// an intent delay filters pass-through hovers before a single non-activating panel is shown.
 @MainActor
 final class DockPreviewController {
-    private struct DockItem {
-        let title: String
-        let frame: CGRect
-        let url: URL?
-
-        var key: String {
-            if let url { return "url:" + url.standardizedFileURL.path }
-            return "title:" + title
-        }
-    }
-
     private let interaction = PreviewInteraction()
     private let preferences: Preferences
     private weak var coordinator: WindowryCoordinator?
@@ -249,45 +238,7 @@ final class DockPreviewController {
     private func refreshDockItems() {
         lastDockRefresh = Date()
         defer { updateClickTap() }
-        guard let dock = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.dock" }) else {
-            dockItems = []
-            dockListFrame = nil
-            return
-        }
-        let app = AXUIElementCreateApplication(dock.processIdentifier)
-        AXUI.setMessagingTimeout(for: app, seconds: 0.15)
-        guard let lists = AXUI.copyAttribute(app, kAXChildrenAttribute) as? [AXUIElement] else {
-            dockItems = []
-            return
-        }
-        let displayFrames = Displays.current().map(\.frame)
-        var items: [DockItem] = []
-        var listFrame: CGRect?
-        for list in lists where AXUI.string(list, kAXRoleAttribute) == "AXList" {
-            if listFrame == nil { listFrame = AXUI.frame(of: list) }
-            guard let entries = AXUI.copyAttribute(list, kAXChildrenAttribute) as? [AXUIElement] else { continue }
-            for entry in entries {
-                guard AXUI.string(entry, kAXRoleAttribute) == "AXDockItem",
-                      AXUI.string(entry, kAXSubroleAttribute) == "AXApplicationDockItem",
-                      let frame = AXUI.frame(of: entry), frame.width > 8, frame.height > 8
-                else { continue }
-                // An auto-hidden Dock parks its items just below the screen edge (y == screen height).
-                // Ignore off-screen frames so the preview never anchors to an invisible Dock.
-                let visible = displayFrames.contains { display in
-                    let overlap = display.cgRect.intersection(frame)
-                    return overlap.width >= 8 && overlap.height >= frame.height * 0.45
-                }
-                guard visible else { continue }
-                let title = AXUI.string(entry, kAXTitleAttribute) ?? ""
-                var url: URL?
-                if let raw = AXUI.copyAttribute(entry, kAXURLAttribute), CFGetTypeID(raw) == CFURLGetTypeID() {
-                    url = unsafeDowncast(raw, to: CFURL.self) as URL
-                }
-                items.append(DockItem(title: title, frame: frame, url: url))
-            }
-        }
-        dockItems = items
-        if let listFrame { dockListFrame = listFrame }
+        (dockItems, dockListFrame) = DockDiscovery.snapshot()
     }
 
     private func refreshDockItemsIfStale() {
@@ -300,26 +251,9 @@ final class DockPreviewController {
         if let pid = appCache[item.key], let cached = NSRunningApplication(processIdentifier: pid), !cached.isTerminated {
             return cached
         }
-        guard let app = Self.discoverRunningApplication(for: item) else { return nil }
+        guard let app = DockDiscovery.discoverRunningApplication(for: item) else { return nil }
         appCache[item.key] = app.processIdentifier
         return app
-    }
-
-    private static func discoverRunningApplication(for item: DockItem) -> NSRunningApplication? {
-        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
-        if let url = item.url {
-            let target = url.standardizedFileURL.resolvingSymlinksInPath().path
-            if let match = apps.first(where: { app in
-                guard let path = app.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path else { return false }
-                return path == target || path == target + "/" || target == path + "/"
-            }) {
-                return match
-            }
-            if let bundleID = Bundle(url: url)?.bundleIdentifier, let match = apps.first(where: { $0.bundleIdentifier == bundleID }) {
-                return match
-            }
-        }
-        return apps.first(where: { $0.localizedName == item.title })
     }
 
     // MARK: - Pointer state machine
@@ -605,9 +539,10 @@ final class DockPreviewController {
         guard !targets.isEmpty else { return }
         let service = thumbnailService
         thumbnailsTask = Task { @MainActor [weak self] in
-            let images = await service.thumbnails(for: targets)
-            guard let self, !Task.isCancelled, shownPID == pid else { return }
-            model.updateThumbnails(images)
+            _ = await service.thumbnails(for: targets) { [weak self] images in
+                guard let self, !Task.isCancelled, shownPID == pid else { return }
+                model.updateThumbnails(images)
+            }
         }
     }
 
@@ -659,51 +594,12 @@ final class DockPreviewController {
         }
     }
 
-    private func screen(forAnchorCocoa anchor: CGRect) -> NSScreen? {
-        let center = NSPoint(x: anchor.midX, y: anchor.midY)
-        return NSScreen.screens.first { NSMouseInRect(center, $0.frame, false) }
-            ?? NSScreen.screens.first { $0.frame.intersects(anchor) }
-            ?? NSScreen.main
-            ?? NSScreen.screens.first
-    }
-
     private func maxPanelWidth(for anchorAX: CGRect) -> CGFloat {
-        let anchor = Displays.cocoaRect(fromAX: anchorAX)
-        let screenWidth = screen(forAnchorCocoa: anchor)?.frame.width ?? 1470
-        if let dock = dockListFrame, dock.width < dock.height, let bounds = screen(forAnchorCocoa: anchor)?.frame {
-            return max(1, max(bounds.maxX - anchor.maxX, anchor.minX - bounds.minX) - 2 * UISpace.related)
-        }
-        return max(1, screenWidth - 2 * UISpace.group)
+        DockPlacement(dockListFrame: dockListFrame).maxPanelWidth(for: anchorAX)
     }
 
     private func positionPanel(anchor: DockItem, size: CGSize) {
-        let anchorCocoa = Displays.cocoaRect(fromAX: anchor.frame)
-        let bounds = screen(forAnchorCocoa: anchorCocoa)?.frame ?? anchorCocoa.insetBy(dx: -1200, dy: -900)
-        let list = dockListFrame ?? anchor.frame
-        let horizontal = list.width >= list.height
-        let gap = UISpace.related
-        var origin: CGPoint
-        if horizontal {
-            origin = CGPoint(x: anchorCocoa.midX - size.width / 2, y: anchorCocoa.maxY + gap)
-            if origin.y + size.height > bounds.maxY - UISpace.related {
-                origin.y = anchorCocoa.minY - size.height - gap
-            }
-        } else {
-            let dockOnLeft = anchorCocoa.midX < bounds.midX
-            origin = CGPoint(
-                x: dockOnLeft ? anchorCocoa.maxX + gap : anchorCocoa.minX - size.width - gap,
-                y: anchorCocoa.midY - size.height / 2
-            )
-            if dockOnLeft, origin.x + size.width > bounds.maxX - UISpace.related {
-                origin.x = anchorCocoa.minX - size.width - gap
-            }
-            if !dockOnLeft, origin.x < bounds.minX + UISpace.related {
-                origin.x = anchorCocoa.maxX + gap
-            }
-        }
-        origin.x = max(bounds.minX + UISpace.related, min(origin.x, bounds.maxX - size.width - UISpace.related))
-        origin.y = max(bounds.minY + UISpace.related, min(origin.y, bounds.maxY - size.height - UISpace.related))
-        let frame = NSRect(origin: origin, size: size)
+        let frame = DockPlacement(dockListFrame: dockListFrame).frame(anchor: anchor, size: size)
         if panel?.frame != frame { panel?.setFrame(frame, display: true) }
     }
 

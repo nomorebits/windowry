@@ -223,10 +223,11 @@ final class SnapSuggestionController: NSObject, NSWindowDelegate {
         let targets = visible.filter { !$0.isMinimized && cached[$0.id] == nil }
         guard allowed, !targets.isEmpty else { return }
         capture = Task { @MainActor [weak model, thumbnails] in
-            let images = await thumbnails.thumbnails(for: targets)
-            guard !Task.isCancelled, let model else { return }
-            for item in model.items {
-                if let image = images[item.id] { item.thumbnail = image }
+            _ = await thumbnails.thumbnails(for: targets) { [weak model] images in
+                guard !Task.isCancelled, let model else { return }
+                for item in model.items {
+                    if let image = images[item.id] { item.thumbnail = image }
+                }
             }
         }
     }

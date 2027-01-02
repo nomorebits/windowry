@@ -252,7 +252,8 @@ public struct LayoutPlan: Equatable, Sendable {
 /// Pure, deterministic matcher: exact titles first, then same-app fallback. No AX/AppKit access.
 public enum LayoutRecipePlanner {
     public static func plan(recipe: LayoutRecipe, candidates: [RecipeCandidate], displays: [DisplayInfo],
-                            configuration: SnapConfiguration, displayConfigurations: [UInt32: SnapConfiguration] = [:]) -> LayoutPlan
+                            configuration: SnapConfiguration, displayConfigurations: [UInt32: SnapConfiguration] = [:],
+                            fit: (UUID, DisplayInfo, Rect) -> Rect = { _, _, frame in frame }) -> LayoutPlan
     {
         let available = candidates.filter { !$0.isMinimized }
         var resolvedDisplays: [UUID: DisplayInfo] = [:]
@@ -315,7 +316,7 @@ public enum LayoutRecipePlanner {
         for placement in recipe.placements {
             guard let display = resolvedDisplays[placement.id], let hit = matched[placement.id] else { continue }
             let usable = SnapEngine.availableRect(for: display, configuration: displayConfigurations[display.id] ?? configuration)
-            let target = placement.normalizedFrame.rect(in: usable)
+            let target = fit(hit.0.id, display, placement.normalizedFrame.rect(in: usable))
             moves.append(PlannedMove(placementID: placement.id, windowID: hit.0.id, bundleIdentifier: hit.0.bundleIdentifier,
                                      appName: hit.0.appName, windowTitle: hit.0.title, target: target,
                                      displayID: display.id, matchReason: hit.1))

@@ -12,7 +12,7 @@
   </p>
 
   <p>
-    <a href="https://github.com/nomorebits/windowry/releases"><img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Windowry source version 1.0.0" /></a>
+    <a href="https://github.com/nomorebits/windowry/releases"><img src="https://img.shields.io/badge/source-1.1.0-blue" alt="Windowry source version 1.1.0" /></a>
     <a href="https://github.com/nomorebits/windowry/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nomorebits/windowry/ci.yml?branch=main&label=CI" alt="CI status" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later" /></a>
     <img src="https://img.shields.io/badge/macOS-26%2B-3b3560" alt="macOS 26 or later" />
@@ -50,7 +50,7 @@ Windowry needs **macOS 26 Tahoe or later** on Apple silicon or a [compatible Int
 
 ### Download
 
-Find signed downloads for Apple silicon and Intel and their SHA-256 checksums on [GitHub Releases](https://github.com/nomorebits/windowry/releases). This README describes the 1.0.0 source tree. If the latest download is older, [build from source](#build-from-source) to try the new features.
+Find signed downloads for Apple silicon and Intel and their SHA-256 checksums on [GitHub Releases](https://github.com/nomorebits/windowry/releases). This README describes the 1.1.0 source tree. If the latest download is older, [build from source](#build-from-source) to try the new features.
 
 1. Download either the DMG or the ZIP and [verify the checksum](#signing-and-verification).
 2. Open the DMG or extract the ZIP. Move **Windowry.app** to Applications and open it from there.
@@ -126,7 +126,7 @@ Windowry checks both permissions when you open its menu and follows changes whil
 
 For Screen Recording, click **Check Access…** under **Settings → General** to ask ScreenCaptureKit directly. This can show a macOS permission prompt. The check lists available capture sources without taking screenshots.
 
-If access remains unavailable, quit Windowry from the menu bar and reopen the same copy from Applications. If macOS shows access is on but Windowry still reports it unavailable, choose **Reset Permission…** under the affected permission in **Settings → General**. For Screen Recording, confirm the reset, approve the new request and choose **Quit & Reopen** if prompted. This leaves Accessibility unchanged.
+If access remains unavailable, quit Windowry from the menu bar and reopen the same copy from Applications. If macOS shows access is on but Windowry still reports it unavailable, choose **Reset Permission…** under the affected permission in **Settings → General**. Confirm the reset, approve the new request and choose **Quit & Reopen** if prompted. Each reset affects only the selected permission for Windowry.
 
 Screen Recording is optional. For local development, use the stable signing identity described above.
 
@@ -141,7 +141,7 @@ Screen Recording is optional. For local development, use the stable signing iden
 - **Multiple displays** — move the focused window with `⌃⌥[` and `⌃⌥]` or choose **Move to Display**. Override gaps, margins and automatic tiling per display.
 - **New window rules** — match an app and optional title pattern to position, size, float, tile or move newly opened windows.
 - **Custom Shortcuts** — rebind all built-in commands in Settings, with conflict warnings, disable/reset and immediate effect. Saved layouts can get their own shortcuts too.
-- **Layout Recipes** — capture the current window arrangement as readable JSON under `~/Library/Application Support/Windowry/Layouts`. In **Settings → Layouts**, choose **Preview…** to see matched windows, missing placements and apps that would open before applying. **Undo Last Layout** restores the preceding window positions when available in the same arrangement mode. Apps opened by a recipe stay open. Terminal users can also preview with `windowry layout apply <name> --dry-run`. With **Open missing apps** enabled, Windowry also asks running apps without windows to reopen. Some apps require you to open a document manually.
+- **Layout Recipes** — capture the current window arrangement as readable JSON under `~/Library/Application Support/Windowry/Layouts`. In **Settings → Layouts**, choose **Preview…** to see a diagram for each display with matched windows, missing placements and apps that would open before applying. Point to a window or use Tab and Shift-Tab to highlight its position. Counts for apps to open and warnings stay above the scrolling list. When an app needs to open, the default button reads **Open Apps and Apply**. **Undo Last Layout** restores the preceding window positions when available in the same arrangement mode. Apps opened by a recipe stay open. Terminal users can also preview with `windowry layout apply <name> --dry-run`. With **Open missing apps** enabled, Windowry also asks running apps without windows to reopen. Some apps require you to open a document manually.
 - **Exclusions** — ignore helper windows by app or title regex across Auto Flow, snapping, recipes and optionally Window Switcher and Dock Preview.
 - **Launch at login and built-in tiling** — start quietly at login, and switch off macOS’s competing drag tiling from Settings.
 - **Local CLI** — bundled at `Windowry.app/Contents/CLI/windowry`; talks to the running app over a local Unix socket, with optional `--json` output:
@@ -197,11 +197,25 @@ Snapping, Snap Suggestions, column arrangements, Auto Flow and layout restores a
 ### Workspace controls
 
 - **Windows → Displays** stores settings per connected display. Snap Assist remembers open window positions during a disconnect and attempts to restore them when that display returns during the same session. Windowry makes up to three attempts on reconnect and retains unresolved positions for a later reconnect. Auto Flow recalculates its tiling. Apps can refuse a requested size or location.
-- **Windows → New window rules** applies the first enabled match after exclusions. Use an app bundle ID and an optional case-insensitive title regex. Choose an open window and use **Test on This Window** to check whether the draft matches, which rule takes priority, and what target is feasible without moving the window. Float and Tile apply in Auto Flow. A positive minimum can raise the global minimum for manual placements.
-- **Switcher** lets you choose Command, Control or Option independently for Tab and grave accent. Adjust the grid width or keep the grid open until Return, click or Escape. **Dock** lets you adjust both hover delays. Each has separate middle-click actions and optional desktop-sized previews. Previews use one snapshot after a short pause and require Screen Recording.
+- **Windows → New window rules** applies the first enabled match after exclusions. Use an app bundle ID and an optional case-insensitive title regex. Saved rules show the installed app’s name when available. Hover over the name for its bundle ID. Choose **Remove…** and confirm to delete a rule, or press Escape to keep it. Choose an open window and use **Test on This Window** to check whether the draft matches, which rule takes priority, and what target is feasible without moving the window. Float and Tile apply in Auto Flow. A positive minimum can raise the global minimum for manual placements.
+- **Switcher** lets you choose Command, Control or Option independently for Tab and grave accent. Instructions follow the selected keys and switching style. In Horizontal mode, adjust the grid width or keep the grid open until Return, click or Escape. Vertical mode hides these options and preserves their values. **Dock** lets you adjust both hover delays. Each has separate middle-click actions and optional desktop-sized previews. Previews use one snapshot after a short pause and require Screen Recording.
 - **General → Transfer settings** saves a JSON file containing preferences, profiles, rules, exclusions and shortcuts. Review private patterns and display identifiers before sharing. Import replaces those settings. Back up recipes separately. Login and macOS permissions are unchanged.
 
 For automation, use `windowry inspect [id]`, `center [id]`, `resize WIDTH HEIGHT [id]` or `send DISPLAY_ID [id]`. Omit the window ID to target the focused window. Resize centers the result. Use `windows` and `displays` to look up IDs. The `watch` command prints coalesced local change notifications until interrupted. Query `state --json` for a summary.
+
+### Checking a layout before applying
+
+In **Settings → Layouts**, choose **Preview…** and point to a row to highlight its window, even when windows overlap. The diagram shows current matches. Sizes include Windowry’s minimums. Apps can impose additional limits after a move. Missing apps appear separately. Windowry checks again when applying because available windows and displays can change.
+
+**Undo Last Layout** remembers one set of positions during this session. If only some windows return, restore any minimized windows or reconnect their display and retry. The retry targets unresolved windows that are still open. Undo leaves newly opened apps running.
+
+The CLI reports planned moves in a dry run. In JSON, `planned` counts matched placements and `moved` counts verified moves, which is zero during a dry run.
+
+### Troubleshooting placement and previews
+
+- **A window outgrows an eighth.** Windowry checks the accepted size again after a short delay and attempts to restore the previous frame when the app expands beyond the slot. Try a quarter or a half.
+- **A display reconnects during a drag.** Release the window to let Snap Assist retry restoration. Keep the same apps open. Auto Flow recalculates tiles using the destination display’s spacing.
+- **One preview is missing.** Two similar windows may be indistinguishable to macOS. Move one or give it a distinct title and reopen the picker. Windowry skips uncertain matches. If all thumbnails are missing, check Screen Recording in **Settings → General**.
 
 ### Backing up layouts
 

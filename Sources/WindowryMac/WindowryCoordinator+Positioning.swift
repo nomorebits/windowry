@@ -72,6 +72,7 @@ extension WindowryCoordinator {
             if registry.setFrame(target, for: id),
                let actual = registry.measuredFrame(id), !actual.isEmpty, target.insetBy(dx: -1, dy: -1).contains(actual)
             {
+                verifyEighth(id, target: target, original: original, warn: warn)
                 completedMove(id, frame: actual)
                 return true
             }
@@ -88,9 +89,31 @@ extension WindowryCoordinator {
         return false
     }
 
+    /// Some apps acknowledge the write before enforcing their minimum size.
+    private func verifyEighth(_ id: UUID, target: CGRect, original: CGRect, warn: Bool) {
+        placementChecks[id] = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+            guard let self else { return }
+            placementChecks[id] = nil
+            guard permissions.accessibilityTrusted, !isUserDraggingWindow,
+                  let record = registry.window(id), record.isOnScreen, !isExcluded(record),
+                  let actual = registry.measuredFrame(id), !actual.isEmpty,
+                  !target.insetBy(dx: -1, dy: -1).contains(actual),
+                  actual.width > target.width + 1 || actual.height > target.height + 1 else { return }
+            if registry.setFrame(original, for: id) { completedMove(id, frame: original) }
+            if warn {
+                dismissSnapSuggestions()
+                let alert = NSAlert()
+                alert.messageText = "Window won’t fit in this eighth"
+                alert.informativeText = "The app requires a larger window. Choose a larger snap preset."
+                alert.runModal()
+            }
+        }
+    }
+
     /// Verify once after the client has processed the resize. A newer placement supersedes the old one.
     @discardableResult
-    func place(_ target: CGRect, for id: UUID, flow: Bool = false, synchronizeGroup: Bool = true) -> Bool {
+    func place(_ target: CGRect, for id: UUID, flow: Bool = false) -> Bool {
         guard let display = Displays.display(containing: target) else { return false }
         let area = WindowArea(display: display, config: configuration(for: display, window: id))
         let requested = area.requested(target)
@@ -101,12 +124,9 @@ extension WindowryCoordinator {
             // Fixed-size utilities may reject AXSize but still accept AXPosition.
             let fitted = area.fitted(requested, size: actual.size)
             guard registry.move(id, to: fitted.origin) else { return false }
-            if synchronizeGroup, !flow { completedMove(id, frame: fitted) }
+            if !flow { completedMove(id, frame: fitted) }
             return true
         }
-        // Move the other tabs in this event turn. Only propagate a second time if the
-        // application subsequently enforces a different frame.
-        let propagated = written && !flow && synchronizeGroup && alignSnapGroup(active: id, frame: requested)
         placementChecks[id] = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             guard let self else { return }
@@ -122,38 +142,25 @@ extension WindowryCoordinator {
             if flow {
                 acceptedFlowFrames[id] = (target, frame)
             } else if activeMode == .snap {
-                completedMove(id, frame: frame, alreadyAligned: propagated && frame == requested)
+                completedMove(id, frame: frame)
             }
         }
         return written
     }
 
-    private func completedMove(_ id: UUID, frame: CGRect, alreadyAligned: Bool = false) {
+    private func completedMove(_ id: UUID, frame: CGRect) {
         guard activeMode == .snap, !isApplyingRecipe else { return }
         if monitors.count > 1, preferences.workspace.restoreDisplays, reconnectTask == nil,
            let display = Displays.display(containing: frame), let monitor = monitors.first(where: { $0.display.id == display.id })
         {
             recovery.current[id] = .init(key: monitor.id, normalized: NormalizedRect(clamping: Rect(frame), in: display.visibleFrame))
         }
-        if !alreadyAligned { alignSnapGroup(active: id, frame: frame) }
+
         notifyWorkspace()
     }
 
-    @discardableResult
-    private func alignSnapGroup(active id: UUID, frame: CGRect) -> Bool {
-        guard activeMode == .snap, !isApplyingRecipe,
-              let group = snapGroups.first(where: { $0.active == id }) else { return false }
-        syncedFrames[id] = frame
-        var aligned = true
-        for member in group.members where member != id {
-            guard let item = registry.window(member), canManipulate(item), item.frame != frame else { continue }
-            if !place(frame, for: member, synchronizeGroup: false) { aligned = false }
-        }
-        updateTabBars()
-        return aligned
-    }
-
     func finishFloatingDrag(id: UUID, frame: CGRect) {
+        placementChecks.removeValue(forKey: id)?.cancel()
         defer { completedMove(id, frame: registry.window(id)?.frame ?? frame) }
         let boundary = preferences.windowBoundary
         guard boundary != .free, let record = registry.window(id), canManipulate(record),

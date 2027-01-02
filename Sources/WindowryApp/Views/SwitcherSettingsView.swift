@@ -17,7 +17,11 @@ struct SwitcherSettingsView: View {
     @ObservedObject var permissions: PermissionsManager
 
     var body: some View {
-        VStack(spacing: UISpace.group) { switcherCard; InteractionSettings(options: $preferences.workspace, dock: false) }
+        VStack(spacing: UISpace.group) { switcherCard; InteractionSettings(
+            options: $preferences.workspace,
+            dock: false,
+            style: preferences.switcherStyle
+        ) }
     }
 
     // MARK: Window Switcher
@@ -30,15 +34,13 @@ struct SwitcherSettingsView: View {
                     Text("Style").font(WindowryDesign.heading)
                     SettingsInfoButton(label: "About Window Switcher shortcuts", help: "Show keys that work while the switcher is open") {
                         Text("Window Switcher").font(WindowryDesign.heading)
-                        Text(
-                            "\(preferences.workspace.switchKey.rawValue) + Tab opens every window · \(preferences.workspace.appKey.rawValue) + ` opens the current app’s windows."
-                        )
-                        .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(preferences.workspace.switcherShortcuts)
+                            .font(WindowryDesign.detail)
+                            .foregroundStyle(Color.settingsDetail)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("While the switcher is open: ⌘W closes, ⌘M minimizes, ⌘H hides the app and ⌘Q quits the selected app.")
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
@@ -51,9 +53,9 @@ struct SwitcherSettingsView: View {
                     .pickerStyle(.segmented)
                     .frame(minWidth: 228, maxWidth: 336)
                 }
-                Text(preferences.switcherStyle.summary)
+                Text(preferences.switcherStyle.instructions(for: preferences.workspace))
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 if !permissions.accessibilityTrusted {
                     HStack(spacing: UISpace.related) {
@@ -69,7 +71,7 @@ struct SwitcherSettingsView: View {
                     HStack(spacing: UISpace.related) {
                         Label("Optional live thumbnails are off — showing app icons and titles.", systemImage: "photo.on.rectangle")
                             .font(WindowryDesign.metadata)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: UISpace.related)
                         Button("Enable…") { permissions.requestScreenRecording() }
@@ -80,7 +82,7 @@ struct SwitcherSettingsView: View {
             } else {
                 Text("macOS handles both shortcuts. Other Windowry shortcuts stay active.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
             }
         }
     }

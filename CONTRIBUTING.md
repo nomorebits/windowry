@@ -59,6 +59,8 @@ Allowed types are `feat`, `fix`, `perf`, `docs`, `refactor`, `test`, `chore`, `c
 
 ### Before submitting
 
+For interface changes, follow the [design review process](Docs/Design.md#design-review-process) and include evidence in the pull request.
+
 - Keep changes focused; update `CHANGELOG.md` for user-visible changes and docs/screenshots when behavior or UI changes.
 - Add tests for pure logic in `WindowryKit`; update or add manual test notes for GUI behavior.
 - Run `./Scripts/verify-release.sh` before pushing.

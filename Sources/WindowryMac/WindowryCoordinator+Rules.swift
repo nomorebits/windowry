@@ -15,6 +15,7 @@ extension WindowryCoordinator {
         guard rule.enabled else { return "This rule is disabled." }
         guard rule.valid else { return "Complete the rule before testing." }
         guard let record = registry.window(id) else { return "This window is no longer open." }
+        guard !record.isMinimized else { return "Restore the window before testing this rule." }
         guard !isExcluded(record) else { return "An exclusion takes priority for this window." }
         guard rule.matches(record.bundleIdentifier, record.title) else { return "This rule does not match the selected window." }
         let earlier = preferences.workspace.rules.prefix { $0.id != rule.id }
@@ -41,7 +42,11 @@ extension WindowryCoordinator {
             guard monitor.display.id != display.id else { return "Matched. The window is already on the destination display." }
             destination = monitor.display.name
             let relative = NormalizedRect(clamping: Rect(record.frame), in: display.visibleFrame)
-            target = relative.rect(in: monitor.display.visibleFrame).cgRect
+            var destinationConfig = configuration(for: monitor.display)
+            destinationConfig.minimumWidth = config.minimumWidth
+            destinationConfig.minimumHeight = config.minimumHeight
+            let destinationArea = WindowArea(display: monitor.display, config: destinationConfig)
+            target = destinationArea.requested(relative.rect(in: monitor.display.visibleFrame).cgRect)
         case .center:
             destination = display.name
             target = area.requested(area.centered(record.frame.size))
@@ -60,6 +65,9 @@ extension WindowryCoordinator {
             } else {
                 target = area.requested(slot.cgRect)
             }
+        }
+        if target.size != record.frame.size, !AXUI.canResize(record.element) {
+            return "Matched on \(destination). This window has a fixed size. Only its position can change."
         }
         return "Matched on \(destination). Target \(Int(target.width)) × \(Int(target.height)) pt at (\(Int(target.minX)), \(Int(target.minY))). The app may enforce its own size limits."
     }
@@ -90,6 +98,22 @@ extension WindowryCoordinator {
         case .position: place(SnapEngine.rect(for: rule.preset, in: display, configuration: config).cgRect, for: id)
         case .move: moveToDisplay(rule.destination, window: id)
         case .group: break
+        }
+    }
+}
+
+public extension WindowryCoordinator {
+    struct ExclusionSeed: Identifiable, Sendable {
+        public let id: UUID
+        public let bundleIdentifier: String
+        public let appName: String
+        public let title: String
+    }
+
+    /// Open windows offered as seeds for an exclusion rule in Settings.
+    func exclusionSeeds() -> [ExclusionSeed] {
+        registry.windowsInMRUOrder.map {
+            ExclusionSeed(id: $0.id, bundleIdentifier: $0.bundleIdentifier, appName: $0.appName, title: $0.title)
         }
     }
 }

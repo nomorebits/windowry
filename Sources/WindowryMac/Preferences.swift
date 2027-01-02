@@ -25,10 +25,14 @@ public enum SwitcherStyle: String, Codable, CaseIterable, Identifiable, Sendable
         }
     }
 
-    public var summary: String {
+    public func instructions(for options: WorkspaceOptions) -> String {
+        let keys = options.switcherShortcuts
         switch self {
-        case .horizontal: return "Hold ⌘ and tap Tab to cycle through the grid. Release ⌘ to switch."
-        case .vertical: return "Release ⌘, type a window title or app name, then press Return to switch."
+        case .horizontal:
+            let finish = options.sticky ? "Press Return or click a window to switch." : "Release the modifier key to switch."
+            return "\(keys) \(finish)"
+        case .vertical:
+            return "\(keys) Release the modifier key, type to search, then press Return."
         }
     }
 }

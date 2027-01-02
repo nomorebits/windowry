@@ -27,6 +27,8 @@ Follow [Semantic Versioning](https://semver.org/). Increase the patch for compat
 
 ## 2. Verify
 
+Run the full [design review](Design.md#design-review-process) on the release candidate. Record results and unresolved risks before publishing.
+
 `./Scripts/verify-release.sh` must pass:
 - version sync between Swift and Info.plist,
 - `swift build`, all Swift Testing tests,

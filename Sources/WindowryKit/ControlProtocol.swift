@@ -10,7 +10,7 @@ import Darwin
 import Foundation
 
 /// Single source of truth for the version reported by the app and CLI.
-public let windowryVersion = "1.0.0"
+public let windowryVersion = "1.1.0"
 public let windowryBundleIdentifier = "io.github.nomorebits.windowry"
 
 /// Public project links. Windowry never fetches these itself — links open in the user's browser.

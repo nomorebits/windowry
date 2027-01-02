@@ -29,19 +29,6 @@ public extension WindowryCoordinator {
         reloadShortcuts()
     }
 
-    private func inactiveTabMemberIDs() -> Set<UUID> {
-        var inactive = Set<UUID>()
-        for group in snapGroups { inactive.formUnion(group.members.filter { $0 != group.active }) }
-        for tree in flowLayouts.values {
-            for id in tree.windows {
-                if let group = tree.tabGroup(containing: id), group.active != id {
-                    inactive.insert(id)
-                }
-            }
-        }
-        return inactive
-    }
-
     /// Captures the current visible window arrangement as a named, local JSON recipe.
     @discardableResult
     func saveLayoutRecipe(named rawName: String, replace: Bool = false, launchMissingApps: Bool = false,
@@ -51,10 +38,8 @@ public extension WindowryCoordinator {
         let displays = Displays.current()
         guard !displays.isEmpty else { throw LayoutRecipeStoreError.emptyLayout }
 
-        let inactiveTabs = inactiveTabMemberIDs()
         let visible = registry.windows.filter { record in
             !record.isMinimized && record.frame.width >= 20 && record.frame.height >= 20
-                && !inactiveTabs.contains(record.id)
                 && !isExcluded(record)
                 && ownerDisplayID(for: record.frame, among: displays) != nil
         }
@@ -110,15 +95,14 @@ public extension WindowryCoordinator {
 
     /// Applies a recipe by id (used by the menu bar and recipe shortcuts). May launch missing apps.
     @discardableResult
-    func applyLayoutRecipe(id: UUID, dryRun: Bool = false, launchOverride: Bool? = nil) async -> LayoutApplyReport? {
-        guard let recipe = layoutRecipes.first(where: { $0.id == id }) else { return nil }
-        return try? await apply(recipe: recipe, dryRun: dryRun, launchOverride: launchOverride)
+    func applyLayoutRecipe(id: UUID, dryRun: Bool = false, launchOverride: Bool? = nil) async throws -> LayoutApplyReport {
+        guard let recipe = layoutRecipes.first(where: { $0.id == id }) else { throw LayoutRecipeActionError.notFound }
+        return try await apply(recipe: recipe, dryRun: dryRun, launchOverride: launchOverride)
     }
 
     private func computePlan(recipe: LayoutRecipe) -> LayoutPlan {
         let displays = Displays.current()
-        let inactiveTabs = inactiveTabMemberIDs()
-        let candidates = registry.windowsInMRUOrder.filter { !inactiveTabs.contains($0.id) && !isExcluded($0) }.map { record in
+        let candidates = registry.windowsInMRUOrder.filter { !isExcluded($0) }.map { record in
             RecipeCandidate(id: record.id, bundleIdentifier: record.bundleIdentifier, appName: record.appName,
                             title: record.title, isMinimized: record.isMinimized)
         }
@@ -127,7 +111,11 @@ public extension WindowryCoordinator {
             candidates: candidates,
             displays: displays,
             configuration: configuration(),
-            displayConfigurations: Dictionary(uniqueKeysWithValues: displays.map { ($0.id, configuration(for: $0)) })
+            displayConfigurations: Dictionary(uniqueKeysWithValues: displays.map { ($0.id, configuration(for: $0)) }),
+            fit: { id, display, frame in
+                let area = WindowArea(display: display, config: configuration(for: display, window: id))
+                return Rect(area.requested(frame.cgRect))
+            }
         )
     }
 
@@ -151,7 +139,9 @@ public extension WindowryCoordinator {
         if shouldLaunch {
             launchedReports = await launchMissingApps(from: provisional, dryRun: dryRun)
         }
-        let plan = computePlan(recipe: recipe)
+        guard permissions.accessibilityTrusted else { throw LayoutRecipeActionError.accessibilityRequired }
+        guard mode == activeMode else { throw LayoutRecipeActionError.modeChanged }
+        let plan = dryRun || launchedReports.isEmpty ? provisional : computePlan(recipe: recipe)
         if !dryRun, !plan.moves.isEmpty {
             var affected = Set(plan.moves.map(\.windowID))
             if mode == .flow { affected.formUnion(layouts.values.flatMap(\.windows)) }
@@ -173,8 +163,7 @@ public extension WindowryCoordinator {
             recipeOperationInProgress = false
             isApplyingRecipe = false
         }
-        recipeUndo = nil
-        canUndoLayout = false
+
         let displays = Displays.current()
         var attempted: [UUID: CGRect] = [:]
         for (id, frame) in undo.frames {
@@ -190,10 +179,14 @@ public extension WindowryCoordinator {
             acceptedFlowFrames.removeAll()
         }
         try await Task.sleep(for: .milliseconds(120))
-        let restored = attempted.filter { id, frame in
+        let restoredFrames = attempted.filter { id, frame in
             guard let actual = registry.measuredFrame(id) else { return false }
             return Rect(actual).isApproximatelyEqual(to: Rect(frame))
-        }.count
+        }
+        let restored = restoredFrames.count
+        let remaining = undo.frames.filter { restoredFrames[$0.key] == nil && registry.window($0.key) != nil }
+        recipeUndo = remaining.isEmpty ? nil : RecipeUndo(mode: undo.mode, frames: remaining, floating: floatingWindows, layouts: flowLayouts)
+        canUndoLayout = recipeUndo != nil
         isApplyingRecipe = false
         if activeMode == .flow { reconcileFlow(force: false) }
         rememberFrames()
@@ -247,7 +240,7 @@ public extension WindowryCoordinator {
             pending.append(PendingLaunch(bundle: bundle, name: name, url: url, action: action))
         }
         if dryRun {
-            return pending.map {
+            return reports + pending.map {
                 LaunchedAppReport(outcome: $0.action == .reopen ? "wouldReopen" : "wouldLaunch",
                                   bundleIdentifier: $0.bundle, appName: $0.name, detail: nil)
             }
@@ -342,9 +335,8 @@ public extension WindowryCoordinator {
         let displays = Displays.current()
         for move in plan.moves {
             placementChecks.removeValue(forKey: move.windowID)?.cancel()
-            guard let display = displays.first(where: { $0.id == move.displayID }) else { continue }
-            let area = WindowArea(display: display, config: configuration(for: display, window: move.windowID))
-            registry.setFrame(area.requested(move.target.cgRect), for: move.windowID)
+            guard displays.contains(where: { $0.id == move.displayID }) else { continue }
+            registry.setFrame(move.target.cgRect, for: move.windowID)
         }
         // AX can acknowledge a resize before an app enforces its minimum size.
         // Let all windows settle together, then read actual frames instead of cached targets.

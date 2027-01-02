@@ -4,9 +4,35 @@ Windowry follows [Semantic Versioning](https://semver.org/). This changelog uses
 
 ## Unreleased
 
+### Interface improvements
+
+- Strengthen secondary text contrast across Settings and setup.
+- Show application names in window rules and confirm removal by app and action.
+- Match setup and Switcher instructions to the chosen shortcuts and sticky mode. Hide horizontal controls in vertical search.
+- Highlight layout positions with keyboard focus and show app and warning counts above the list before applying.
+
+### Added
+
 - Preview Layout Recipes before applying and undo the most recent layout moves.
 - Retry reconnect placement without clearing saved positions until verified.
 - Test an application rule against an open window without moving it.
+- Show a per-display layout diagram and highlight windows from the list.
+- Add an optional Buy Me a Coffee link in About and the README.
+
+### Changed
+
+- Size switcher cards automatically, retain manual sizing and enlarge the app icons.
+- Show Snap Suggestions and Dock thumbnails individually as captures finish.
+- Batch Accessibility reads and refresh the affected apps after window notifications.
+- Confirm Accessibility resets and explain permissions failures.
+- Remove the unused tab overlay and separate Dock geometry and CLI command handlers.
+
+### Fixed
+
+- Open Layouts directly from **Manage Layouts…** and report busy operations accurately.
+- Use the same constrained sizes for layout previews and placement. Preserve retryable undo moves and report planned CLI counts.
+- Keep edge snaps on the preview display, check delayed size changes in eighths and retry reconnect recovery after dragging.
+- Correct vertical navigation in incomplete switcher rows and skip ambiguous thumbnail matches.
 
 ## 1.0.0 — Initial public release
 

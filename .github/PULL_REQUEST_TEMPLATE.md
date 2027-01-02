@@ -22,4 +22,8 @@
 
 ## Screenshots / notes
 
+- [ ] For UI changes, completed the [design review](https://github.com/nomorebits/Windowry/blob/main/Docs/Design.md#design-review-process) or recorded outstanding checks below.
+
+<!-- Surface and task, build and macOS, input and appearance, evidence, outstanding risks and owner. -->
+
 <!-- Redact personal window titles and data. -->

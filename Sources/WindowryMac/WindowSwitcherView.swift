@@ -39,6 +39,7 @@ final class WindowSwitcherModel: ObservableObject {
     @Published private(set) var style: SwitcherStyle = .horizontal
 
     private var allItems: [Item] = []
+    private var indexByID: [UUID: Int] = [:]
     private(set) var gridColumns = 5
     private var bounds = CGSize(width: 1024, height: 768)
     private var searchIndex: WindowSearch.Index?
@@ -104,6 +105,7 @@ final class WindowSwitcherModel: ObservableObject {
     func configure(items: [Item], style: SwitcherStyle, backward: Bool, available: CGSize) {
         self.style = style
         allItems = items
+        indexByID = Dictionary(uniqueKeysWithValues: items.indices.map { (items[$0].id, $0) })
         bounds = CGSize(width: max(1, available.width - 2 * UISpace.group), height: max(1, available.height - 2 * UISpace.group))
         let availableGrid = bounds.width - 2 * UISpace.section
         maximumTileWidth = manualTileWidth ?? Self.adaptiveWidth(count: items.count, availableGrid: availableGrid)
@@ -127,6 +129,7 @@ final class WindowSwitcherModel: ObservableObject {
     /// A reusable hosting view must not retain a previous session's titles or images.
     func clearSession() {
         allItems.removeAll()
+        indexByID.removeAll()
         items.removeAll()
         searchIndex = nil
         query = ""
@@ -136,8 +139,8 @@ final class WindowSwitcherModel: ObservableObject {
     func updateThumbnails(_ images: [UUID: NSImage]) {
         guard !images.isEmpty else { return }
         var changed = false
-        for index in allItems.indices {
-            guard let image = images[allItems[index].id], allItems[index].thumbnail !== image else { continue }
+        for (id, image) in images {
+            guard let index = indexByID[id], allItems[index].thumbnail !== image else { continue }
             allItems[index].thumbnail = image
             changed = true
         }
@@ -175,8 +178,12 @@ final class WindowSwitcherModel: ObservableObject {
             switch direction {
             case .next, .right: next += 1
             case .previous, .left: next -= 1
-            case .down: next += gridColumns
-            case .up: next -= gridColumns
+            case .up, .down:
+                let row = selectedIndex / gridColumns
+                let column = selectedIndex % gridColumns
+                let rows = (count + gridColumns - 1) / gridColumns
+                let target = (row + (direction == .down ? 1 : -1) + rows) % rows
+                next = min(target * gridColumns + column, count - 1)
             }
         }
         selectedIndex = ((next % count) + count) % count

@@ -582,8 +582,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     private func applyLayout(id: UUID) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            guard let report = await coordinator.applyLayoutRecipe(id: id) else {
-                showSimpleAlert(title: "Layout not found", message: "That layout recipe no longer exists.")
+            let report: LayoutApplyReport
+            do {
+                report = try await coordinator.applyLayoutRecipe(id: id)
+            } catch {
+                showSimpleAlert(title: "Couldn’t apply layout", message: error.localizedDescription)
                 return
             }
             logMenu(
@@ -591,21 +594,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             )
             guard report.movedCount == 0 || !report.plan.missing.isEmpty || !report.failures.isEmpty else { return }
             var lines: [String] = []
-            if report.movedCount == 0 {
+            if report.plan.moves.isEmpty {
                 lines.append("No matching windows were found.")
             } else {
                 lines.append("Moved \(report.movedCount) window\(report.movedCount == 1 ? "" : "s").")
             }
-            for app in report.launchedApps {
-                switch app.outcome {
-                case "reopened": lines.append("Reopened \(app.appName).")
-                case "launched": lines.append("Launched \(app.appName).")
-                case "noWindow": lines.append("\(app.appName) did not show a window within 5 seconds. Open a window and try again.")
-                case "failed": lines.append("Could not launch \(app.appName): \(app.detail ?? "unknown error").")
-                case "notInstalled": lines.append("\(app.appName) is not installed.")
-                default: break
-                }
-            }
+            lines.append(contentsOf: report.launchedApps.map(\.summary))
             if !report.plan.missing.isEmpty {
                 let missing = report.plan.missing.map { item -> String in
                     let title = item.title.isEmpty ? "(untitled)" : item.title

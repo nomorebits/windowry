@@ -34,7 +34,7 @@ struct AboutSettingsView: View {
                         Text("Windowry")
                             .font(WindowryDesign.brand)
                         Text("Version \(WindowryBuild.version)")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                     }
                     Spacer(minLength: 0)
                     Button(copiedVersionInfo ? "Copied" : "Copy Version Info") {
@@ -51,7 +51,7 @@ struct AboutSettingsView: View {
                     Label("GPL-3.0-or-later", systemImage: "scalemass")
                 }
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 Divider()
                 HStack(spacing: UISpace.row) {
                     Button("Check for Releases…") {
@@ -59,7 +59,7 @@ struct AboutSettingsView: View {
                     }
                     Text("Opens GitHub in your browser. Windowry doesn’t check for updates in the background.")
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

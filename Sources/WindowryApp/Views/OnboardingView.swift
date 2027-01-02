@@ -85,7 +85,7 @@ struct OnboardingView: View {
                 Spacer(minLength: 0)
                 Text("Step \(step + 1) of \(stepCount)")
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
             }
             HStack(spacing: UISpace.related) {
                 ForEach(0 ..< stepCount, id: \.self) { index in
@@ -114,7 +114,7 @@ struct OnboardingView: View {
                 Label("Windowry uses macOS Accessibility to read and arrange other apps’ windows.",
                       systemImage: "lock.shield")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: UISpace.related) {
                     Image(systemName: permissions.accessibilityTrusted ? "checkmark.circle.fill" : "shield")
@@ -133,11 +133,11 @@ struct OnboardingView: View {
                     ActionRow {
                         Button("System Settings") { permissions.openAccessibilitySettings() }.controlSize(.small)
                         Button("Refresh") { permissions.refresh() }.controlSize(.small)
-                        Button("Reset Permission…") { permissions.resetAndRequestAccessibility() }.controlSize(.small)
+                        ResetAccessibilityButton(permissions: permissions).controlSize(.small)
                     }
                     Text("Already enabled? Quit and reopen Windowry. You can also finish setup and check Settings → General.")
                         .font(WindowryDesign.metadata)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
             }
             .padding(UISpace.group)
@@ -155,7 +155,7 @@ struct OnboardingView: View {
                 Text(detail)
                     .font(WindowryDesign.detail)
                     .lineLimit(2, reservesSpace: true)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -185,7 +185,7 @@ struct OnboardingView: View {
 
             Text(arrangementHint)
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
         }
     }
 
@@ -202,7 +202,7 @@ struct OnboardingView: View {
             stepTitle("Switching and previews", "Choose how to find and preview your windows.")
 
             VStack(alignment: .leading, spacing: UISpace.related) {
-                WindowrySwitchRow(title: "Use Window Switcher for ⌘Tab and ⌘`", isOn: $preferences.switcherEnabled)
+                WindowrySwitchRow(title: "Use Windowry’s Window Switcher", isOn: $preferences.switcherEnabled)
                 Picker("Switcher style", selection: $preferences.switcherStyle) {
                     ForEach(SwitcherStyle.allCases) { style in
                         Text(style.title).tag(style)
@@ -212,9 +212,10 @@ struct OnboardingView: View {
                 .accessibilityLabel("Switcher style")
                 .pickerStyle(.segmented)
                 .disabled(!preferences.switcherEnabled)
-                Text(preferences.switcherEnabled ? preferences.switcherStyle.summary : "macOS handles both shortcuts.")
+                Text(preferences.switcherEnabled ? preferences.switcherStyle
+                    .instructions(for: preferences.workspace) : "Windowry’s switching shortcuts are off.")
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                 Divider()
                 WindowrySwitchRow(title: "Show Dock Preview when hovering over an app", isOn: $preferences.dockPreviewEnabled)
             }
@@ -236,14 +237,14 @@ struct OnboardingView: View {
                 if permissions.screenRecordingTrusted {
                     Label("Granted", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 } else {
-                    Text("Optional").foregroundStyle(.secondary)
+                    Text("Optional").foregroundStyle(Color.settingsDetail)
                 }
             }
             Text("Screen Recording lets Snap Suggestions, Window Switcher and Dock Preview show live window thumbnails. Images stay on your Mac.")
                 .fixedSize(horizontal: false, vertical: true)
             if !permissions.screenRecordingTrusted {
                 Text(permissions.screenRecordingIssue ?? "Prefer app icons instead? Choose Continue without granting access.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 ActionRow {
                     Button(permissions.checkingScreenRecording ? "Checking…" : "Request Screen Recording…") {
@@ -274,7 +275,7 @@ struct OnboardingView: View {
                     ? "Windowry will start quietly in the menu bar."
                     : "Open Windowry from Applications whenever you need it.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                 if let error = launchAtLogin.lastError {
                     Text(error).font(WindowryDesign.detail).foregroundStyle(.red)
                 }
@@ -284,7 +285,7 @@ struct OnboardingView: View {
 
             Text("You can change this later in Windowry → Settings → General.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
         }
         .onAppear { launchAtLogin.refresh() }
     }
@@ -303,7 +304,7 @@ struct OnboardingView: View {
                 .accessibilityAddTraits(.isHeader)
             Text(subtitle)
                 .font(WindowryDesign.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
         }
     }
 

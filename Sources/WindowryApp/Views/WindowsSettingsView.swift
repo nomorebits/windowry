@@ -54,13 +54,13 @@ struct WindowsSettingsView: View {
                 Spacer(minLength: 0)
                 Text("\(Int(value.wrappedValue)) pt")
                     .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
             }
             Slider(value: value, in: range, step: 1)
                 .accessibilityLabel(title)
                 .accessibilityValue("\(Int(value.wrappedValue)) points")
                 .accessibilityHint(hint)
-            Text(hint).font(WindowryDesign.metadata).foregroundStyle(.secondary)
+            Text(hint).font(WindowryDesign.metadata).foregroundStyle(Color.settingsDetail)
         }
     }
 
@@ -82,7 +82,7 @@ struct WindowsSettingsView: View {
                         + "in neat, non-overlapping tiles."
                         : "Grant Accessibility access to let Auto Flow arrange windows.")
                         .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                 }
             } else if preferences.mode == .snap, !permissions.accessibilityTrusted {
                 Divider()
@@ -97,7 +97,7 @@ struct WindowsSettingsView: View {
         SettingsCard(title: "Spacing & Snapping") {
             Label("Turn on Snap Assist or Auto Flow to adjust spacing and drag snapping.", systemImage: "pause.circle")
                 .font(WindowryDesign.detail)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -113,7 +113,7 @@ struct WindowsSettingsView: View {
             }
             Text("Displays with custom spacing use their own values.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -171,14 +171,14 @@ struct WindowsSettingsView: View {
                     + "Hold Option near the top or bottom edge for eighths. A preview shows the target before you release."
             )
             .font(WindowryDesign.metadata)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.settingsDetail)
             .fixedSize(horizontal: false, vertical: true)
             if preferences.mode == .snap {
                 Divider()
                 WindowrySwitchRow(title: "Show snap suggestions", isOn: $preferences.snapSuggestionsEnabled)
                 Text("After snapping, choose another window to fill the next open space. Press Esc to dismiss.")
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
                 if preferences.snapSuggestionsEnabled {
                     VStack(alignment: .leading, spacing: UISpace.related) {
@@ -199,7 +199,7 @@ struct WindowsSettingsView: View {
             }
             Text("Hold the modifier and drag anywhere in a floating window to move it. Right-drag to resize from the nearest corner.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             if coordinator.modifierUnavailable {
                 Text("Mouse controls are unavailable. Check Accessibility in General, then turn the mouse modifier off and back on.")
@@ -212,7 +212,7 @@ struct WindowsSettingsView: View {
             }
             Text("Applies when you finish dragging a floating window. Snapped windows always stay within the available display area when possible.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             if preferences.mode == .snap {
                 WindowrySwitchRow(title: "Center newly opened windows", isOn: $preferences.centerNewWindows)
@@ -222,7 +222,7 @@ struct WindowsSettingsView: View {
             Stepper("Minimum height · \(Int(preferences.minimumHeight)) pt", value: $preferences.minimumHeight, in: 80 ... 1200, step: 10)
             Text("Windowry uses these limits when resizing. Apps may require more space. Neighbouring windows keep their sizes.")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Reset Minimum Sizes") {
                 preferences.minimumWidth = 200
@@ -261,13 +261,13 @@ struct WindowsSettingsView: View {
                     + "Changes apply immediately."
             )
             .font(WindowryDesign.metadata)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.settingsDetail)
             .fixedSize(horizontal: false, vertical: true)
 
             if preferences.exclusionRules.isEmpty {
                 Text("No exclusion rules yet. Helper windows, inspectors or picture-in-picture windows can be ignored by app or by title pattern.")
                     .font(WindowryDesign.detail)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Divider()
@@ -292,7 +292,7 @@ struct WindowsSettingsView: View {
                         "\(preferences.exclusionRules.filter(\.enabled).count) active rule\(preferences.exclusionRules.filter(\.enabled).count == 1 ? "" : "s")"
                     )
                     .font(WindowryDesign.metadata)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                 }
             }
         }
@@ -312,14 +312,14 @@ struct WindowsSettingsView: View {
                     .font(WindowryDesign.heading)
                 Text("\(rule.bundleIdentifier ?? "any bundle") · \(rule.normalizedTitlePattern.map { "title matches /\($0)/" } ?? "any title")")
                     .font(.system(.callout, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsDetail)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer(minLength: UISpace.related)
             Text("\(coordinator.exclusionMatchCount(for: rule)) match\(coordinator.exclusionMatchCount(for: rule) == 1 ? "" : "es")")
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
             Button("Edit") { beginExclusionEditor(rule: rule) }
                 .controlSize(.small)
             Button("Delete") { deleteExclusion(rule.id) }
@@ -367,7 +367,7 @@ struct WindowsSettingsView: View {
                     "Matches \(count) open window\(count == 1 ? "" : "s") right now. Leave the title pattern empty to exclude every window of the app. Case-insensitive by default; regex metacharacters are active."
                 )
                 .font(WindowryDesign.metadata)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
             }
             if let error = exclusions.exclusionError {
@@ -451,13 +451,13 @@ struct WindowsSettingsView: View {
                                     + "found in System Settings → Desktop & Dock → Windows."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                             Text(
                                 "Changes apply immediately. Windowry only touches these tiling behaviours; your other macOS window settings are left alone."
                             )
                             .font(WindowryDesign.detail)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsDetail)
                             .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -465,7 +465,7 @@ struct WindowsSettingsView: View {
                         ? "On — macOS’s light-gray snap previews appear alongside Windowry’s."
                         : "Off — Windowry alone handles drag-to-edge and drag-to-corner snapping.")
                         .font(WindowryDesign.detail)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsDetail)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)

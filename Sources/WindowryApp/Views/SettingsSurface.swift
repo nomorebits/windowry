@@ -25,3 +25,8 @@ struct ActionRow<Content: View>: View {
         }
     }
 }
+
+/// Secondary copy on stable Settings surfaces needs enough contrast in light appearance.
+extension Color {
+    static var settingsDetail: Color { .primary.opacity(0.8) }
+}

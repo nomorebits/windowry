@@ -11,6 +11,7 @@ struct WorkspaceSettings: View {
     @State private var ruleTestResult: String?
     @State private var draft = PlacementRule()
     @State private var editing = false
+    @State private var pendingRemoval: PlacementRule?
 
     var body: some View {
         SettingsCard(title: "Displays") {
@@ -38,22 +39,12 @@ struct WorkspaceSettings: View {
             }
         }
         SettingsCard(title: "New window rules") {
-            Text("The first enabled match applies when a window opens. Exclusions take priority.").foregroundStyle(.secondary)
+            Text("The first enabled match applies when a window opens. Exclusions take priority.").foregroundStyle(Color.settingsDetail)
             ForEach(preferences.workspace.rules) { rule in
-                HStack {
-                    Toggle(rule.bundle, isOn: Binding(get: { rule.enabled }, set: { enabled in
-                        if let i = preferences.workspace.rules
-                            .firstIndex(where: { $0.id == rule.id }) { preferences.workspace.rules[i].enabled = enabled }
-                    }))
-                    Text(rule.action.rawValue)
-                    Spacer()
-                    Menu {
-                        Button("Move Up") { move(rule.id, by: -1) }.disabled(rule.id == preferences.workspace.rules.first?.id)
-                        Button("Move Down") { move(rule.id, by: 1) }.disabled(rule.id == preferences.workspace.rules.last?.id)
-                    } label: { Label("Rule priority", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly) }.fixedSize()
-                    Button("Edit") { draft = rule; editing = true }
-                    Button("Remove", role: .destructive) { preferences.workspace.rules.removeAll { $0.id == rule.id } }
-                }
+                RuleRow(rule: rule, rules: $preferences.workspace.rules, edit: {
+                    draft = rule
+                    editing = true
+                }, remove: { pendingRemoval = rule })
             }
             if editing {
                 editor
@@ -65,16 +56,22 @@ struct WorkspaceSettings: View {
                 .disabled(preferences.workspace.rules.count >= 500)
             }
         }
+        .alert("Remove window rule?", isPresented: Binding(
+            get: { pendingRemoval != nil },
+            set: { if !$0 { pendingRemoval = nil } }
+        ), presenting: pendingRemoval) { rule in
+            Button("Remove", role: .destructive) {
+                preferences.workspace.rules.removeAll { $0.id == rule.id }
+                if draft.id == rule.id { editing = false }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { rule in
+            Text("Remove the “\(rule.action.rawValue)” rule for \(RuleRow.name(for: rule.bundle))? This can’t be undone.")
+        }
         .onChange(of: editing) {
             ruleTestResult = nil
             ruleTestWindow = nil
         }
-    }
-
-    private func move(_ id: UUID, by offset: Int) {
-        guard let i = preferences.workspace.rules.firstIndex(where: { $0.id == id }),
-              preferences.workspace.rules.indices.contains(i + offset) else { return }
-        preferences.workspace.rules.swapAt(i, i + offset)
     }
 
     @ViewBuilder private var editor: some View {
@@ -99,11 +96,21 @@ struct WorkspaceSettings: View {
                    !coordinator.monitors.contains(where: { $0.id == draft.destination }) { Text("Disconnected display").tag(draft.destination) }
                 ForEach(coordinator.monitors) { Text($0.display.name).tag($0.id) }
             }
-        case .group: Text("This rule is inactive while tab grouping is unavailable.").foregroundStyle(.secondary)
-        case .tile, .float: Text("Applies in Auto Flow.").foregroundStyle(.secondary)
+        case .group: Text("This rule is inactive while tab grouping is unavailable.").foregroundStyle(Color.settingsDetail)
+        case .tile, .float: Text("Applies in Auto Flow.").foregroundStyle(Color.settingsDetail)
         default: EmptyView()
         }
         dimensions("Minimum size (0 uses default)", width: $draft.minimumWidth, height: $draft.minimumHeight)
+        if draft.action == .size, draft.width < max(draft.minimumWidth, Int(preferences.minimumWidth)) || draft.height < max(
+            draft.minimumHeight,
+            Int(preferences.minimumHeight)
+        ) {
+            Text("Windowry will increase this size to meet the configured minimum. Test the rule to see the resulting size.")
+                .font(WindowryDesign.detail).foregroundStyle(Color.settingsDetail)
+        }
+        if draft.action == .move, !draft.destination.isEmpty, !coordinator.monitors.contains(where: { $0.id == draft.destination }) {
+            Text("This rule won’t move windows until the display reconnects.").font(WindowryDesign.detail).foregroundStyle(Color.settingsDetail)
+        }
         if !draft.pattern.isEmpty,
            let problem = WindowExclusionEngine.validatePattern(draft.pattern) { Text(String(describing: problem)).foregroundStyle(.red) }
         Picker("Test window", selection: $ruleTestWindow) {
@@ -119,7 +126,7 @@ struct WorkspaceSettings: View {
         .onChange(of: draft) { ruleTestResult = nil }
         .onChange(of: ruleTestWindow) { ruleTestResult = nil }
         if let ruleTestResult {
-            Text(ruleTestResult).font(WindowryDesign.detail).foregroundStyle(.secondary)
+            Text(ruleTestResult).font(WindowryDesign.detail).foregroundStyle(Color.settingsDetail)
                 .fixedSize(horizontal: false, vertical: true)
         }
         HStack {
@@ -146,9 +153,56 @@ struct WorkspaceSettings: View {
     }
 }
 
+private struct RuleRow: View {
+    let rule: PlacementRule
+    @Binding var rules: [PlacementRule]
+    let edit: () -> Void
+    let remove: () -> Void
+    @State private var appName: String?
+
+    static func name(for bundle: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return bundle }
+        return FileManager.default.displayName(atPath: url.path)
+    }
+
+    var body: some View {
+        let name = appName ?? rule.bundle
+        let label = "\(name), \(rule.action.rawValue)"
+        HStack(spacing: UISpace.related) {
+            Toggle(isOn: Binding(get: { rule.enabled }, set: { enabled in
+                if let index = rules.firstIndex(where: { $0.id == rule.id }) { rules[index].enabled = enabled }
+            })) {
+                VStack(alignment: .leading, spacing: UISpace.tight) {
+                    Text(name).font(WindowryDesign.heading).lineLimit(1).truncationMode(.middle)
+                    Text(rule.action.rawValue).foregroundStyle(Color.settingsDetail)
+                    if !rule.pattern.isEmpty { Text(rule.pattern).lineLimit(1).truncationMode(.middle) }
+                }
+            }
+            .help(rule.bundle)
+            Spacer(minLength: 0)
+            Menu {
+                Button("Move Up") { move(rule.id, by: -1) }.disabled(rule.id == rules.first?.id)
+                Button("Move Down") { move(rule.id, by: 1) }.disabled(rule.id == rules.last?.id)
+            } label: { Label("Rule priority", systemImage: "arrow.up.arrow.down").labelStyle(.iconOnly) }
+                .accessibilityLabel("Priority for \(label)")
+                .fixedSize()
+            Button("Edit", action: edit).accessibilityLabel("Edit rule for \(label)")
+            Button("Remove…", role: .destructive, action: remove).accessibilityLabel("Remove rule for \(label)")
+        }
+        .task(id: rule.bundle) { appName = Self.name(for: rule.bundle) }
+    }
+
+    private func move(_ id: UUID, by offset: Int) {
+        guard let i = rules.firstIndex(where: { $0.id == id }),
+              rules.indices.contains(i + offset) else { return }
+        rules.swapAt(i, i + offset)
+    }
+}
+
 struct InteractionSettings: View {
     @Binding var options: WorkspaceOptions
     let dock: Bool
+    var style: SwitcherStyle = .horizontal
     var body: some View {
         SettingsCard(title: dock ? "Hover and mouse" : "Keys and previews") {
             if dock {
@@ -157,17 +211,19 @@ struct InteractionSettings: View {
             } else {
                 Picker("All windows · Tab", selection: $options.switchKey) { ForEach(SwitchKey.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 Picker("Current app · `", selection: $options.appKey) { ForEach(SwitchKey.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                Toggle("Keep horizontal switcher open until Return or click", isOn: $options.sticky)
-                Toggle("Size horizontal previews automatically", isOn: $options.adaptivePreviews)
-                if !options.adaptivePreviews {
-                    Stepper("Horizontal preview width · \(options.previewWidth) pt", value: $options.previewWidth, in: 120 ... 280, step: 4)
+                if style == .horizontal {
+                    Toggle("Keep horizontal switcher open until Return or click", isOn: $options.sticky)
+                    Toggle("Size horizontal previews automatically", isOn: $options.adaptivePreviews)
+                    if !options.adaptivePreviews {
+                        Stepper("Horizontal preview width · \(options.previewWidth) pt", value: $options.previewWidth, in: 120 ... 280, step: 4)
+                    }
                 }
             }
             Picker("Middle click", selection: dock ? $options.dockMiddle : $options.switchMiddle) {
                 ForEach(MouseAction.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
             Toggle("Show desktop-sized window previews", isOn: dock ? $options.dockPeek : $options.switchPeek)
-            Text("Window previews require Screen Recording access.").foregroundStyle(.secondary)
+            Text("Window previews require Screen Recording access.").foregroundStyle(Color.settingsDetail)
         }
     }
 }
@@ -177,7 +233,7 @@ struct SettingsTransfer: View {
     var body: some View {
         SettingsCard(title: "Transfer settings") {
             Text("Includes display profiles, shortcuts, app rules and exclusions. Recipes, login and macOS permissions stay on this Mac.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
             HStack {
                 Button("Export…") { transfer(export: true) }
                 Button("Import…") { transfer(export: false) }

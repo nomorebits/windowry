@@ -50,7 +50,7 @@ extension WindowryCoordinator {
                           let item = registry.window(id), canManipulate(item), !isUserDraggingWindow else { continue }
                     let target = previous.normalized.rect(in: dest.display.visibleFrame).cgRect
                     let area = WindowArea(display: dest.display, config: configuration(for: dest.display, window: id))
-                    place(target, for: id, synchronizeGroup: false)
+                    place(target, for: id)
                     requested[id] = (target, area)
                 }
                 if !requested.isEmpty {
@@ -81,19 +81,13 @@ extension WindowryCoordinator {
     @discardableResult public func moveToDisplay(_ key: String, window: UUID? = nil) -> Bool {
         guard permissions.accessibilityTrusted, activeMode != .off, !isApplyingRecipe, let id = window ?? registry.focusedWindowID,
               let item = registry.window(id), let source = Displays.display(containing: item.frame),
-              let dest = monitors.first(where: { $0.id == key })?.display, source.id != dest.id else { return false }
-        let ids = tabGroupSnapshots().first { $0.group.members.contains(id) }?.group.members ?? [id]
-        guard ids.allSatisfy({ member in
-            guard let record = registry.window(member) else { return false }
-            return record.isOnScreen && !isExcluded(record)
-        }) else { return false }
+              let dest = monitors.first(where: { $0.id == key })?.display, source.id != dest.id,
+              item.isOnScreen, !isExcluded(item) else { return false }
         let target = NormalizedRect(clamping: Rect(item.frame), in: source.visibleFrame).rect(in: dest.visibleFrame).cgRect
-        var success = true
-        for member in ids where !place(target, for: member, synchronizeGroup: false) { success = false }
+        let success = place(target, for: id)
         if activeMode == .flow {
             registry.refresh()
             reconcileFlow(force: true)
-            if ids.count > 1 { success = groupWindows(ids, active: id) && success }
         }
         return success
     }

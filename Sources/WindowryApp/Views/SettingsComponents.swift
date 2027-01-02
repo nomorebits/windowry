@@ -49,7 +49,7 @@ struct SettingsInfoButton<Content: View>: View {
         Button { showing = true } label: {
             Image(systemName: "info.circle")
                 .font(WindowryDesign.symbol)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsDetail)
                 .frame(width: WindowryDesign.target, height: WindowryDesign.target)
                 .contentShape(Rectangle())
         }
