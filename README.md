@@ -19,6 +19,8 @@
   </p>
 
   <p>
+    <a href="https://nomorebits.github.io/windowry-site/">Website</a>
+    &nbsp;·&nbsp;
     <a href="#download"><b>Download</b></a>
     &nbsp;·&nbsp;
     <a href="#installation">Install</a>

@@ -64,6 +64,8 @@ struct AboutSettingsView: View {
                 }
             }
             SettingsCard(title: "Project links") {
+                projectLink("Windowry Website", symbol: "globe", url: WindowryProject.websiteURL)
+                Divider()
                 projectLink("Project on GitHub", symbol: "chevron.left.forwardslash.chevron.right", url: WindowryProject.repositoryURL)
                 Divider()
                 projectLink("Report an Issue", symbol: "exclamationmark.bubble", url: WindowryProject.issuesURL)
